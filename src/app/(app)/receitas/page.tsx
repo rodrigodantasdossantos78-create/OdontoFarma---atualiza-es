@@ -11,8 +11,30 @@ import jsPDF from "jspdf";
 import { loadPerfil, loadCalculos, PERFIL_VAZIO } from "@/lib/storage";
 import type { PerfilProfissional } from "@/lib/storage";
 import { medicamentos } from "@/lib/medicamentos";
-import { avaliarAlergia, avaliarCondicoes } from "@/lib/seguranca";
 import { fmtNumero } from "@/lib/calculos";
+import {
+  CHIPS_ALERGIAS,
+  CHIPS_CONDICOES,
+  CHIPS_EM_USO,
+  PERFIL_SEGURANCA_VAZIO,
+  assinaturaPerfil,
+  avaliarProduto,
+  conflitoNenhuma,
+  perguntasPendentes,
+  type PerfilSeguranca,
+} from "@/lib/perfil-seguranca";
+import {
+  avaliarItensReceita,
+  faixaReferencia,
+  itemManual,
+  opcoesDose,
+  opcoesDuracao,
+  opcoesIntervalo,
+  rotuloApresentacaoReceita,
+} from "@/lib/receita";
+import { GrupoChipsSeguranca } from "@/components/seguranca-chips";
+import { ModalSeguranca, type ModalSegurancaEstado } from "@/components/modal-seguranca";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Copy,
   Printer,
@@ -27,11 +49,15 @@ import {
   Pill,
   ClipboardList,
   Check,
+  AlertTriangle,
+  BadgeAlert,
 } from "lucide-react";
 
 type ItemReceita = {
   id: string;
   medicamentoId: string;
+  apresentacaoId: string;
+  indicacao: string;
   medicamento: string;
   concentracao: string;
   dose: string;
@@ -47,6 +73,8 @@ function criarItem(initial?: Partial<ItemReceita>): ItemReceita {
   return {
     id: `item-${itemCounter++}`,
     medicamentoId: initial?.medicamentoId ?? "",
+    apresentacaoId: initial?.apresentacaoId ?? "",
+    indicacao: initial?.indicacao ?? "",
     medicamento: initial?.medicamento ?? "",
     concentracao: initial?.concentracao ?? "",
     dose: initial?.dose ?? "",
@@ -86,12 +114,51 @@ const modelosReceita = [
   { id: "anti-inflamatorio", nome: "Anti-inflamatório", observacoes: "Administrar com alimentos. Evitar em caso de desconforto gástrico, dengue ou desidratação." },
 ];
 
+
+/** Chips de posologia derivados do catálogo (dose/intervalo/duração). */
+function ChipsOpcoes({
+  titulo,
+  opcoes,
+  valor,
+  onEscolher,
+}: {
+  titulo: string;
+  opcoes: { rotulo: string; valor: string }[];
+  valor: string;
+  onEscolher: (valor: string) => void;
+}) {
+  if (!opcoes.length) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      <Label>{titulo}</Label>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={titulo}>
+        {opcoes.map((o) => (
+          <button
+            key={o.rotulo}
+            type="button"
+            aria-pressed={valor === o.valor}
+            onClick={() => onEscolher(o.valor)}
+            className={`min-h-11 rounded-full border-2 px-3.5 py-2 text-sm font-semibold transition-all ${
+              valor === o.valor
+                ? "border-primary bg-primary text-primary-foreground shadow"
+                : "border-border bg-card hover:border-primary/50 hover:bg-primary/5"
+            }`}
+          >
+            {o.rotulo}
+          </button>
+        ))}
+      </div>
+
+    </div>
+  );
+}
+
 export default function ReceitasPage() {
-  const [perfil, setPerfil] = useState<PerfilProfissional>(PERFIL_VAZIO);
+  const [profissional, setProfissional] = useState<PerfilProfissional>(PERFIL_VAZIO);
   const [itens, setItens] = useState<ItemReceita[]>([criarItem()]);
 
   useEffect(() => {
-    loadPerfil().then(setPerfil).catch(() => {});
+    loadPerfil().then(setProfissional).catch(() => {});
     loadCalculos()
       .then((calculos) => {
         const c = calculos[0];
@@ -101,7 +168,10 @@ export default function ReceitasPage() {
         if (!med || med.categoria === "Anestésicos locais" || med.topico) return;
         const ap = med.apresentacoes.find((a) => a.id === c.apresentacaoId);
         setPacienteNome(c.crianca.nome ?? "");
-        if (c.crianca.idadeMeses) setPacienteIdade(String(Math.round(c.crianca.idadeMeses / 12)));
+        if (c.crianca.idadeMeses !== undefined) {
+          setPacienteIdadeAnos(String(Math.floor(c.crianca.idadeMeses / 12)));
+          setPacienteIdadeMeses(String(c.crianca.idadeMeses % 12));
+        }
         if (c.crianca.pesoKg) setPacientePeso(String(c.crianca.pesoKg));
         const doseTexto = c.resultado.esquema
           ? c.resultado.esquema.map((e) => `${e.rotulo}: ${fmtNumero(e.mg)} mg (${fmtNumero(e.ml)} mL)`).join("; ")
@@ -111,6 +181,13 @@ export default function ReceitasPage() {
         setItens([
           criarItem({
             medicamentoId: med.id,
+            apresentacaoId: ap?.id ?? "",
+            indicacao:
+              med.categoria === "Antibióticos"
+                ? c.doseMgKg === 50
+                  ? "Profilaxia de endocardite (dose única)"
+                  : "Infecção odontogênica"
+                : "",
             medicamento: med.nome,
             concentracao: ap?.observacao ?? ap?.unidade ?? "",
             dose: doseTexto,
@@ -126,11 +203,28 @@ export default function ReceitasPage() {
   const [modelo, setModelo] = useState("livre");
   const [tipoReceita, setTipoReceita] = useState("simples");
   const [pacienteNome, setPacienteNome] = useState("");
-  const [pacienteIdade, setPacienteIdade] = useState("");
+  const [pacienteIdadeAnos, setPacienteIdadeAnos] = useState("");
+  const [pacienteIdadeMeses, setPacienteIdadeMeses] = useState("");
   const [pacientePeso, setPacientePeso] = useState("");
-  const [pacienteAlergias, setPacienteAlergias] = useState("");
-  const [pacienteCondicoes, setPacienteCondicoes] = useState("");
+  const [perfil, setPerfil] = useState<PerfilSeguranca>(PERFIL_SEGURANCA_VAZIO);
+  const [modalSeguranca, setModalSeguranca] = useState<ModalSegurancaEstado | null>(null);
+  // "Revisei o risco" só vale para a assinatura confirmada: trocar item,
+  // dose ou dados de segurança muda a assinatura e a confirmação cai.
+  const [assinaturaConfirmada, setAssinaturaConfirmada] = useState<string | null>(null);
   const [etapa, setEtapa] = useState(0);
+
+  const idadeInformada = pacienteIdadeAnos.trim() !== "" || pacienteIdadeMeses.trim() !== "";
+  const idadeMesesTotal = idadeInformada
+    ? (Number(pacienteIdadeAnos) || 0) * 12 + (Number(pacienteIdadeMeses) || 0)
+    : undefined;
+  const idadeTexto = idadeInformada
+    ? [
+        pacienteIdadeAnos.trim() ? `${pacienteIdadeAnos} ano(s)` : "",
+        pacienteIdadeMeses.trim() && Number(pacienteIdadeMeses) > 0 ? `${pacienteIdadeMeses} mês(es)` : "",
+      ]
+        .filter(Boolean)
+        .join(" e ")
+    : "";
 
   const texto = useMemo(() => {
     const lista = itens
@@ -144,6 +238,7 @@ export default function ReceitasPage() {
           `   Duração: ${item.duracao || "—"}`,
           `   Quantidade total: ${item.quantidade || "—"}`,
         ];
+        if (item.indicacao) linhas.push(`   Indicação: ${item.indicacao}`);
         if (item.observacoes) linhas.push(`   Observações: ${item.observacoes}`);
         return linhas.join("\n");
       })
@@ -152,10 +247,10 @@ export default function ReceitasPage() {
     return (
       `RECEITA ODONTOLÓGICA\n` +
       `Tipo: ${tiposReceita.find((t) => t.id === tipoReceita)?.nome ?? "Receita simples"}\n\n` +
-      `Paciente: ${pacienteNome || "________________"}${pacienteIdade ? ` · ${pacienteIdade} ano(s)` : ""}${pacientePeso ? ` · ${pacientePeso} kg` : ""}\n` +
-      `Profissional: ${perfil.nome || "________________"}${perfil.cro ? ` - CRO ${perfil.cro}${perfil.uf ? `/${perfil.uf}` : ""}` : ""}\n` +
-      `Especialidade: ${perfil.especialidade || "Odontologia"}\n` +
-      `Clínica: ${perfil.clinica || "—"}\n\n` +
+      `Paciente: ${pacienteNome || "________________"}${idadeTexto ? ` · ${idadeTexto}` : ""}${pacientePeso ? ` · ${pacientePeso} kg` : ""}\n` +
+      `Profissional: ${profissional.nome || "________________"}${profissional.cro ? ` - CRO ${profissional.cro}${profissional.uf ? `/${profissional.uf}` : ""}` : ""}\n` +
+      `Especialidade: ${profissional.especialidade || "Odontologia"}\n` +
+      `Clínica: ${profissional.clinica || "—"}\n\n` +
       `Medicamentos:\n${lista}\n\n` +
       `Observações gerais: ${observacoesGerais || "—"}\n\n` +
       `Data: ____/____/______\n` +
@@ -163,7 +258,7 @@ export default function ReceitasPage() {
       `Documento auxiliar gerado pelo OdontoFarma (referência educacional). ` +
       `Conferência profissional obrigatória: valide medicamento, dose, alergias e posologia com a bula antes de prescrever.\n`
     );
-  }, [perfil, itens, observacoesGerais, tipoReceita, pacienteNome, pacienteIdade, pacientePeso]);
+  }, [profissional, itens, observacoesGerais, tipoReceita, pacienteNome, idadeTexto, pacientePeso]);
 
   function copiar() {
     const erro = validarReceita();
@@ -191,7 +286,10 @@ export default function ReceitasPage() {
     if (id === "candidiase") {
       setItens([
         criarItem({
-          medicamento: "Nistatina suspensão oral",
+          medicamentoId: "nistatina",
+          apresentacaoId: "nistatina-susp",
+          indicacao: "Candidíase oral",
+          medicamento: "Nistatina suspensão oral 100.000 UI/mL",
           concentracao: "100.000 UI/mL",
           dose: "1–6 mL por dose (crianças; lactentes 1–2 mL) — ajustar à idade",
           via: "Oral (manter na boca)",
@@ -203,39 +301,69 @@ export default function ReceitasPage() {
     }
   }
 
-  const alertasReceita = useMemo(() => {
-    const lista: string[] = [];
-    for (const item of itens) {
-      const med = medicamentos.find((m) => m.id === item.medicamentoId);
-      if (!med) continue;
-      if (med.categoria === "Anestésicos locais" || med.topico) {
-        lista.push(`${med.nome} não é item de receita neste fluxo (anestésico/tópico).`);
-      }
-      lista.push(...avaliarAlergia(med, pacienteAlergias).bloqueios);
-      lista.push(...avaliarAlergia(med, pacienteAlergias).alertas);
-      lista.push(...avaliarCondicoes(med, pacienteCondicoes).bloqueios);
-      lista.push(...avaliarCondicoes(med, pacienteCondicoes).alertas);
-      const peso = Number(pacientePeso);
-      if (peso > 0 && med.doseMgKgPorDose.max > 0) {
-        lista.push(
-          `${med.nome}: faixa de referência para ${fmtNumero(peso)} kg = ${fmtNumero(med.doseMgKgPorDose.min * peso)}–${fmtNumero(med.doseMgKgPorDose.max * peso)} mg/dose. Confira a dose escrita.`
-        );
-      }
-    }
-    return [...new Set(lista)];
-  }, [itens, pacienteAlergias, pacienteCondicoes, pacientePeso]);
+  const avaliacaoReceita = useMemo(
+    () =>
+      avaliarItensReceita(
+        itens,
+        perfil,
+        idadeMesesTotal,
+        Number(pacientePeso) > 0 ? Number(pacientePeso) : undefined
+      ),
+    [itens, perfil, idadeMesesTotal, pacientePeso]
+  );
+  const bloqueiosReceita = avaliacaoReceita.bloqueios;
+  const alertasReceita = avaliacaoReceita.alertas;
+  const faixasReferencia = useMemo(
+    () =>
+      itens
+        .map((item) => {
+          const med = medicamentos.find((m) => m.id === item.medicamentoId);
+          return med ? faixaReferencia(med, Number(pacientePeso)) : null;
+        })
+        .filter((x): x is string => !!x),
+    [itens, pacientePeso]
+  );
+  const assinaturaAtual = [
+    assinaturaPerfil(perfil),
+    idadeMesesTotal ?? "",
+    pacientePeso,
+    ...itens.map((i) =>
+      [i.medicamentoId, i.apresentacaoId, i.medicamento, i.dose, i.intervalo, i.duracao, i.quantidade, i.indicacao].join("|")
+    ),
+  ].join("§");
+  const riscoConfirmado = assinaturaConfirmada !== null && assinaturaConfirmada === assinaturaAtual;
+
+  function validarPaciente(): string | null {
+    if (!pacienteNome.trim()) return "Informe o nome do paciente.";
+    if (!idadeInformada) return "Informe a idade do paciente (anos e/ou meses).";
+    if (Number(pacienteIdadeMeses) > 11) return "Meses da idade devem ficar entre 0 e 11 — some o excedente aos anos.";
+    if (!(Number(pacientePeso) > 0)) return "Informe o peso do paciente para conferir a dose.";
+    const pendentes = perguntasPendentes(perfil);
+    if (pendentes.length) return pendentes[0];
+    if (
+      conflitoNenhuma(CHIPS_ALERGIAS, perfil.alergias) ||
+      conflitoNenhuma(CHIPS_CONDICOES, perfil.condicoes) ||
+      conflitoNenhuma(CHIPS_EM_USO, perfil.emUso)
+    )
+      return "Há conflito entre “nenhuma/nenhum” marcado e o texto livre. Corrija antes de continuar.";
+    return null;
+  }
 
   function validarReceita(): string | null {
-    if (!pacienteNome.trim()) return "Informe o nome do paciente.";
-    if (!(Number(pacienteIdade) >= 0) || pacienteIdade.trim() === "") return "Informe a idade do paciente.";
-    if (!(Number(pacientePeso) > 0)) return "Informe o peso do paciente para conferir a dose.";
+    const erroPaciente = validarPaciente();
+    if (erroPaciente) return erroPaciente;
     for (const item of itens) {
       if (!item.medicamento.trim()) return "Informe o medicamento de cada item.";
+      if (item.medicamentoId && !item.apresentacaoId)
+        return "Escolha a apresentação de cada medicamento do catálogo.";
       if (!item.dose.trim() || !item.intervalo.trim() || !item.duracao.trim() || !item.quantidade.trim())
         return "Complete dose, intervalo, duração e quantidade total de cada item.";
     }
-    const bloqueio = alertasReceita.find((a) => a.includes("bloqueado") || a.includes("não é item"));
-    if (bloqueio) return bloqueio;
+    // Bloqueio estruturado (alergia, idade mínima, duplicação literal,
+    // indicação de antibiótico): PDF/cópia/impressão não saem.
+    if (bloqueiosReceita.length) return bloqueiosReceita[0].mensagem;
+    if (alertasReceita.length && !riscoConfirmado)
+      return "Revise os alertas da receita e marque “Revisei o risco” antes de gerar o documento.";
     return null;
   }
 
@@ -256,23 +384,23 @@ export default function ReceitasPage() {
     }
 
     // Cabeçalho com logo e dados da clínica
-    if (perfil.logoDataUrl) {
+    if (profissional.logoDataUrl) {
       try {
-        doc.addImage(perfil.logoDataUrl, "PNG", margem, y, 24, 24);
+        doc.addImage(profissional.logoDataUrl, "PNG", margem, y, 24, 24);
       } catch {
         // ignora erro de imagem
       }
     }
-    const xTexto = perfil.logoDataUrl ? margem + 28 : margem;
+    const xTexto = profissional.logoDataUrl ? margem + 28 : margem;
     doc.setFont("helvetica", "bold");
     doc.setFontSize(15);
-    doc.text(perfil.clinica || perfil.nome || "Clínica Odontológica", xTexto, y + 6);
+    doc.text(profissional.clinica || profissional.nome || "Clínica Odontológica", xTexto, y + 6);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
-    if (perfil.endereco) doc.text(perfil.endereco, xTexto, y + 11);
-    if (perfil.telefone) doc.text(`Tel.: ${perfil.telefone}`, xTexto, y + 16);
+    if (profissional.endereco) doc.text(profissional.endereco, xTexto, y + 11);
+    if (profissional.telefone) doc.text(`Tel.: ${profissional.telefone}`, xTexto, y + 16);
     doc.text(
-      `${perfil.nome || "Profissional"}${perfil.cro ? `  ·  CRO ${perfil.cro}${perfil.uf ? `/${perfil.uf}` : ""}` : ""}`,
+      `${profissional.nome || "Profissional"}${profissional.cro ? `  ·  CRO ${profissional.cro}${profissional.uf ? `/${profissional.uf}` : ""}` : ""}`,
       xTexto,
       y + 21
     );
@@ -294,15 +422,15 @@ export default function ReceitasPage() {
 
     if (pacienteNome) {
       doc.setFontSize(10);
-      doc.text(`Paciente: ${pacienteNome}${pacienteIdade ? ` · ${pacienteIdade} ano(s)` : ""}${pacientePeso ? ` · ${pacientePeso} kg` : ""}`, margem, y);
+      doc.text(`Paciente: ${pacienteNome}${idadeTexto ? ` · ${idadeTexto}` : ""}${pacientePeso ? ` · ${pacientePeso} kg` : ""}`, margem, y);
       y += 5;
     }
     // Data
     doc.setFontSize(10);
     doc.text(`Data: ${new Date().toLocaleDateString("pt-BR")}`, margem, y);
     y += 5;
-    if (perfil.especialidade) {
-      doc.text(`Especialidade: ${perfil.especialidade}`, margem, y);
+    if (profissional.especialidade) {
+      doc.text(`Especialidade: ${profissional.especialidade}`, margem, y);
       y += 5;
     }
     y += 3;
@@ -328,6 +456,7 @@ export default function ReceitasPage() {
         `Intervalo: ${item.intervalo || "—"}`,
         `Duração: ${item.duracao || "—"}`,
         `Quantidade total: ${item.quantidade || "—"}`,
+        ...(item.indicacao ? [`Indicação: ${item.indicacao}`] : []),
       ];
       detalhes.forEach((d) => {
         doc.text(d, margem + 4, y);
@@ -373,6 +502,80 @@ export default function ReceitasPage() {
 
   function atualizarItem(id: string, campo: keyof ItemReceita, valor: string) {
     setItens((prev) => prev.map((item) => (item.id === id ? { ...item, [campo]: valor } : item)));
+  }
+
+  function atualizarItemCampos(id: string, campos: Partial<ItemReceita>) {
+    setItens((prev) => prev.map((item) => (item.id === id ? { ...item, ...campos } : item)));
+  }
+
+  function selecionarMedicamento(item: ItemReceita, medId: string) {
+    const med = medicamentos.find((m) => m.id === medId);
+    if (!med) return;
+    const avaliacao = avaliarProduto(
+      med,
+      perfil,
+      idadeMesesTotal,
+      Number(pacientePeso) > 0 ? Number(pacientePeso) : undefined
+    );
+    if (avaliacao.bloqueios.length) {
+      // Bloqueado (ex.: penicilina + amoxicilina): não seleciona.
+      setModalSeguranca({ tipo: "bloqueio", produtoNome: med.nome, problemas: avaliacao.bloqueios });
+      return;
+    }
+    const ap = med.apresentacoes[0];
+    // Trocar o medicamento troca apresentação/concentração junto e limpa
+    // a posologia do anterior (dose velha em medicamento novo é erro).
+    atualizarItemCampos(item.id, {
+      medicamentoId: med.id,
+      apresentacaoId: ap?.id ?? "",
+      medicamento: med.nome,
+      concentracao: ap?.observacao ?? ap?.unidade ?? "",
+      indicacao: med.id === "nistatina" ? "Candidíase oral" : "",
+      dose: med.id === "nistatina" ? "1–6 mL por dose (crianças; lactentes 1–2 mL) — ajustar à idade" : "",
+      via: med.id === "nistatina" ? "Oral (manter na boca)" : "Oral",
+      intervalo: med.id === "nistatina" ? "a cada 6h (4×/dia), manter na boca o máximo possível" : "",
+      duracao: med.id === "nistatina" ? "manter até 48 h após o desaparecimento das lesões" : "",
+      quantidade: med.id === "nistatina" ? "1 frasco" : "",
+    });
+  }
+
+  function avancar() {
+    if (etapa === 1) {
+      const erro = validarPaciente();
+      if (erro) { toast.error(erro); return; }
+    }
+    if (etapa === 2) {
+      if (itens.some((i) => !i.medicamento.trim())) {
+        toast.error("Toque em um medicamento do catálogo ou escreva o nome de cada item.");
+        return;
+      }
+      if (itens.some((i) => i.medicamentoId && !i.apresentacaoId)) {
+        toast.error("Escolha a apresentação de cada medicamento do catálogo.");
+        return;
+      }
+      const bloqueio = bloqueiosReceita.find((b) => b.origem === "alergia" || b.origem === "idade" || b.origem === "peso");
+      if (bloqueio) {
+        const med = itens
+          .map((i) => medicamentos.find((m) => m.id === i.medicamentoId))
+          .find((m) => m && avaliarProduto(m, perfil, idadeMesesTotal, Number(pacientePeso) || undefined).bloqueios.length);
+        if (med) {
+          setModalSeguranca({
+            tipo: "bloqueio",
+            produtoNome: med.nome,
+            problemas: avaliarProduto(med, perfil, idadeMesesTotal, Number(pacientePeso) || undefined).bloqueios,
+          });
+        } else toast.error(bloqueio.mensagem);
+        return;
+      }
+    }
+    if (etapa === 3) {
+      if (itens.some((i) => !i.dose.trim() || !i.intervalo.trim() || !i.duracao.trim() || !i.quantidade.trim())) {
+        toast.error("Complete dose, intervalo, duração e quantidade total de cada item (toque nos chips ou escreva).");
+        return;
+      }
+      if (bloqueiosReceita.length) { toast.error(bloqueiosReceita[0].mensagem); return; }
+    }
+    setEtapa(etapa + 1);
   }
 
   function adicionarMedicamento() {
@@ -464,34 +667,56 @@ export default function ReceitasPage() {
                   <Label htmlFor="paciente-nome">Nome do paciente *</Label>
                   <Input id="paciente-nome" value={pacienteNome} onChange={(e) => setPacienteNome(e.target.value)} placeholder="Nome do paciente" />
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-3">
                   <div className="flex flex-col gap-2">
-                    <Label htmlFor="paciente-idade">Idade (anos) *</Label>
-                    <Input id="paciente-idade" type="number" min={0} value={pacienteIdade} onChange={(e) => setPacienteIdade(e.target.value)} placeholder="Ex.: 8" />
+                    <Label htmlFor="paciente-idade-anos">Idade (anos) *</Label>
+                    <Input id="paciente-idade-anos" type="number" min={0} value={pacienteIdadeAnos} onChange={(e) => setPacienteIdadeAnos(e.target.value)} placeholder="Ex.: 8" />
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="paciente-idade-meses">Meses (0–11)</Label>
+                    <Input id="paciente-idade-meses" type="number" min={0} max={11} value={pacienteIdadeMeses} onChange={(e) => setPacienteIdadeMeses(e.target.value)} placeholder="Ex.: 6" />
                   </div>
                   <div className="flex flex-col gap-2">
                     <Label htmlFor="paciente-peso">Peso (kg) *</Label>
                     <Input id="paciente-peso" type="number" step="0.1" min={0} value={pacientePeso} onChange={(e) => setPacientePeso(e.target.value)} placeholder="Ex.: 25" />
                   </div>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="paciente-alergias">Alergias conhecidas</Label>
-                    <Input id="paciente-alergias" value={pacienteAlergias} onChange={(e) => setPacienteAlergias(e.target.value)} placeholder="Ex.: penicilina, aspirina" />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="paciente-condicoes">Condições relevantes</Label>
-                    <Input id="paciente-condicoes" value={pacienteCondicoes} onChange={(e) => setPacienteCondicoes(e.target.value)} placeholder="Ex.: asma, dengue, diabetes" />
-                  </div>
-                </div>
+                <p className="text-xs text-muted-foreground">
+                  Idade em anos + meses: os mínimos de bula (ex.: articaína só acima de 4 anos,
+                  ibuprofeno acima de 6 meses) são conferidos com a idade total.
+                </p>
+                <GrupoChipsSeguranca
+                  id="paciente-alergias"
+                  titulo="Alergias conhecidas"
+                  opcoes={CHIPS_ALERGIAS}
+                  grupo={perfil.alergias}
+                  onChange={(alergias) => setPerfil((p) => ({ ...p, alergias }))}
+                  placeholderTexto="Texto livre complementar (marcas valem: Novalgina, Benzetacil, Xylocaína…). Ex.: alergia a penicilina"
+                />
+                <GrupoChipsSeguranca
+                  id="paciente-condicoes"
+                  titulo="Condições relevantes"
+                  opcoes={CHIPS_CONDICOES}
+                  grupo={perfil.condicoes}
+                  onChange={(condicoes) => setPerfil((p) => ({ ...p, condicoes }))}
+                  placeholderTexto="Texto livre complementar. Ex.: asma leve controlada"
+                />
+                <GrupoChipsSeguranca
+                  id="paciente-em-uso"
+                  titulo="Medicamentos em uso"
+                  opcoes={CHIPS_EM_USO}
+                  grupo={perfil.emUso}
+                  onChange={(emUso) => setPerfil((p) => ({ ...p, emUso }))}
+                  placeholderTexto="Texto livre complementar (marcas valem: Tylenol, Advil, Marevan…). Ex.: Tylenol quando tem febre"
+                />
                 <div className="rounded-2xl border border-border/70 bg-muted/30 p-4 text-sm">
                   <p className="flex items-center gap-2 font-semibold">
                     <Stethoscope className="size-4 text-primary" /> Profissional
                   </p>
                   <p className="mt-1 text-muted-foreground">
-                    {perfil.nome || "Não informado"} {perfil.cro ? `· CRO ${perfil.cro}${perfil.uf ? `/${perfil.uf}` : ""}` : ""}
-                    {perfil.especialidade ? ` · ${perfil.especialidade}` : ""}
-                    {perfil.clinica ? ` · ${perfil.clinica}` : ""}
+                    {profissional.nome || "Não informado"} {profissional.cro ? `· CRO ${profissional.cro}${profissional.uf ? `/${profissional.uf}` : ""}` : ""}
+                    {profissional.especialidade ? ` · ${profissional.especialidade}` : ""}
+                    {profissional.clinica ? ` · ${profissional.clinica}` : ""}
                   </p>
                   <p className="mt-1 flex items-center gap-2 text-muted-foreground">
                     <UserRound className="size-4" /> Os dados do profissional vêm do seu perfil.
@@ -516,36 +741,110 @@ export default function ReceitasPage() {
                   <CardContent className="flex flex-col gap-4 p-4 pt-0 sm:p-5 sm:pt-0">
                     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                       {medicamentos
-                        .filter((m) => m.categoria !== "Anestésicos locais" && !m.topico)
-                        .map((m) => (
+                        .filter((m) => m.categoria !== "Anestésicos locais" && (!m.topico || m.id === "nistatina"))
+                        .map((m) => {
+                        const badge = avaliarProduto(m, perfil, idadeMesesTotal, Number(pacientePeso) || undefined).badge;
+                        return (
                         <button
                           key={m.id}
                           type="button"
                           aria-pressed={item.medicamentoId === m.id}
-                          onClick={() => {
-                            atualizarItem(item.id, "medicamentoId", m.id);
-                            atualizarItem(item.id, "medicamento", m.nome);
-                            const ap = m.apresentacoes[0];
-                            if (ap && !item.concentracao) atualizarItem(item.id, "concentracao", ap.observacao ?? ap.unidade ?? "");
-                          }}
-                          className={`relative flex min-h-14 items-center gap-2 rounded-2xl border-2 px-4 py-3 text-left font-medium transition-all ${item.medicamentoId === m.id ? "border-primary bg-primary/10 ring-2 ring-primary/30" : "border-border bg-card hover:border-primary/50"}`}
+                          aria-label={badge ? `${m.nome} — ${badge.texto}` : m.nome}
+                          onClick={() => selecionarMedicamento(item, m.id)}
+                          className={`relative flex min-h-14 flex-col items-start gap-1 rounded-2xl border-2 px-4 py-3 text-left font-medium transition-all ${
+                            item.medicamentoId === m.id
+                              ? "border-primary bg-primary/10 ring-2 ring-primary/30"
+                              : badge?.nivel === "bloqueio"
+                                ? "border-destructive/60 bg-destructive/5 hover:border-destructive"
+                                : badge?.nivel === "alerta"
+                                  ? "border-amber-400/70 bg-amber-50/60 hover:border-amber-500 dark:bg-amber-500/5"
+                                  : "border-border bg-card hover:border-primary/50"
+                          }`}
                         >
-                          <span className="min-w-0 flex-1">{m.nome}</span>
-                          {item.medicamentoId === m.id && <Check className="size-5 shrink-0 text-primary" />}
+                          <span className="flex w-full items-center gap-2">
+                            <span className="min-w-0 flex-1">{m.nome}</span>
+                            {item.medicamentoId === m.id && <Check className="size-5 shrink-0 text-primary" />}
+                          </span>
+                          {badge && (
+                            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${badge.nivel === "bloqueio" ? "bg-destructive text-white" : "bg-amber-400 text-amber-950"}`}>
+                              <AlertTriangle className="size-3.5" />
+                              {badge.texto}
+                            </span>
+                          )}
                         </button>
-                        ))}
+                        );
+                        })}
                     </div>
                     <p className="text-xs text-muted-foreground">
                       Anestésicos locais e tópicos (clorexidina/fluoreto) não são item de receita neste fluxo.
+                      A nistatina entra porque é prescrição oral para candidíase.
                     </p>
+                    {(() => {
+                      const med = medicamentos.find((m) => m.id === item.medicamentoId);
+                      if (!med) return null;
+                      return (
+                        <div className="flex flex-col gap-2">
+                          <Label>Apresentação *</Label>
+                          {med.id === "prednisolona" && (
+                            <p className="flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                              Confira o frasco: prednisolona <strong>3 mg/mL</strong> e <strong>1 mg/mL</strong> coexistem
+                              no Brasil — trocar uma pela outra erra a dose em 3×. A concentração da receita
+                              acompanha a apresentação escolhida.
+                            </p>
+                          )}
+                          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Apresentação">
+                            {med.apresentacoes.map((a) => (
+                              <button
+                                key={a.id}
+                                type="button"
+                                role="radio"
+                                aria-checked={item.apresentacaoId === a.id}
+                                onClick={() =>
+                                  atualizarItemCampos(item.id, {
+                                    apresentacaoId: a.id,
+                                    concentracao: a.observacao ?? a.unidade ?? "",
+                                    ...(a.frequenciaFixa
+                                      ? { intervalo: `a cada ${24 / a.frequenciaFixa}h` }
+                                      : {}),
+                                  })
+                                }
+                                className={`min-h-12 rounded-2xl border-2 px-4 py-2.5 font-semibold transition-all ${
+                                  item.apresentacaoId === a.id
+                                    ? "border-primary bg-primary text-primary-foreground shadow"
+                                    : "border-border bg-card hover:border-primary/50"
+                                }`}
+                              >
+                                {rotuloApresentacaoReceita(a)}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div className="flex flex-col gap-2">
                         <Label>Nome do medicamento (pode editar)</Label>
                         <Input value={item.medicamento} onChange={(e) => atualizarItem(item.id, "medicamento", e.target.value)} placeholder="Nome do medicamento" className="h-12 rounded-xl text-base" />
+                        {itemManual(item) && (
+                          <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-amber-400 px-2.5 py-1 text-xs font-bold text-amber-950">
+                            <BadgeAlert className="size-3.5" />
+                            Sem conferência automática — item digitado à mão
+                          </span>
+                        )}
                       </div>
                       <div className="flex flex-col gap-2">
                         <Label>Concentração</Label>
-                        <Input value={item.concentracao} onChange={(e) => atualizarItem(item.id, "concentracao", e.target.value)} placeholder="Ex.: 160 mg/5 mL" className="h-12 rounded-xl text-base" />
+                        <Input
+                          value={item.concentracao}
+                          onChange={(e) => atualizarItem(item.id, "concentracao", e.target.value)}
+                          placeholder="Ex.: 160 mg/5 mL"
+                          className="h-12 rounded-xl text-base"
+                          disabled={!!item.medicamentoId}
+                        />
+                        {!!item.medicamentoId && (
+                          <p className="text-xs text-muted-foreground">Vem da apresentação escolhida acima — troque a apresentação para mudar a concentração.</p>
+                        )}
                       </div>
                     </div>
                   </CardContent>
@@ -559,45 +858,100 @@ export default function ReceitasPage() {
 
           {etapa === 3 && (
             <div className="flex flex-col gap-4">
-              {itens.map((item, index) => (
+              {itens.map((item, index) => {
+                const med = medicamentos.find((m) => m.id === item.medicamentoId);
+                const ap = med?.apresentacoes.find((a) => a.id === item.apresentacaoId);
+                return (
                 <Card key={item.id}>
                   <CardHeader className="pb-2">
-                    <CardTitle className="text-base">{index + 1}. {item.medicamento || "Medicamento não informado"}</CardTitle>
+                    <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                      {index + 1}. {item.medicamento || "Medicamento não informado"}
+                      {item.concentracao && <span className="text-sm font-normal text-muted-foreground">{item.concentracao}</span>}
+                      {itemManual(item) && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-2.5 py-1 text-xs font-bold text-amber-950">
+                          <BadgeAlert className="size-3.5" />
+                          Sem conferência automática — item digitado à mão
+                        </span>
+                      )}
+                    </CardTitle>
                   </CardHeader>
-                  <CardContent className="grid gap-4 p-4 pt-0 sm:grid-cols-2 sm:p-5 sm:pt-0 [&_input]:h-12 [&_input]:rounded-xl [&_input]:text-base [&_label]:text-base">
-                    <div className="flex flex-col gap-2">
-                      <Label>Dose *</Label>
-                      <Input value={item.dose} onChange={(e) => atualizarItem(item.id, "dose", e.target.value)} placeholder="Ex.: 150 mg" />
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <Label>Via</Label>
-                      <Input value={item.via} onChange={(e) => atualizarItem(item.id, "via", e.target.value)} placeholder="Oral" />
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <Label>Intervalo *</Label>
-                      <Input value={item.intervalo} onChange={(e) => atualizarItem(item.id, "intervalo", e.target.value)} placeholder="Ex.: a cada 8h" />
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <Label>Duração *</Label>
-                      <Input value={item.duracao} onChange={(e) => atualizarItem(item.id, "duracao", e.target.value)} placeholder="Ex.: 5 dias" />
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <Label>Quantidade total *</Label>
-                      <Input value={item.quantidade} onChange={(e) => atualizarItem(item.id, "quantidade", e.target.value)} placeholder="Ex.: 1 frasco" />
-                    </div>
-                    <div className="flex flex-col gap-2 sm:col-span-2">
-                      <Label>Observações do medicamento</Label>
-                      <Textarea value={item.observacoes} onChange={(e) => atualizarItem(item.id, "observacoes", e.target.value)} className="min-h-16" placeholder="Ex.: após as refeições" />
+                  <CardContent className="flex flex-col gap-4 p-4 pt-0 sm:p-5 sm:pt-0 [&_input]:h-12 [&_input]:rounded-xl [&_input]:text-base [&_label]:text-base">
+                    {med?.categoria === "Antibióticos" && (
+                      <div className="flex flex-col gap-2">
+                        <ChipsOpcoes
+                          titulo="Indicação do antibiótico * (obrigatória)"
+                          opcoes={[
+                            { rotulo: "Infecção odontogênica", valor: "Infecção odontogênica" },
+                            ...(med.id === "amoxicilina"
+                              ? [{ rotulo: "Profilaxia de endocardite (dose única)", valor: "Profilaxia de endocardite (dose única)" }]
+                              : []),
+                          ]}
+                          valor={item.indicacao}
+                          onEscolher={(v) => atualizarItem(item.id, "indicacao", v)}
+                        />
+                        <Input value={item.indicacao} onChange={(e) => atualizarItem(item.id, "indicacao", e.target.value)} placeholder="Ou descreva a indicação" aria-label="Indicação do antibiótico" />
+                      </div>
+                    )}
+                    {med && (
+                      <>
+                        <ChipsOpcoes titulo="Dose (do catálogo, pelo peso) *" opcoes={opcoesDose(med, ap, Number(pacientePeso) || 0)} valor={item.dose} onEscolher={(v) => atualizarItem(item.id, "dose", v)} />
+                        <ChipsOpcoes titulo="Intervalo (do catálogo) *" opcoes={opcoesIntervalo(med, ap)} valor={item.intervalo} onEscolher={(v) => atualizarItem(item.id, "intervalo", v)} />
+                        <ChipsOpcoes titulo="Duração (do catálogo) *" opcoes={opcoesDuracao(med)} valor={item.duracao} onEscolher={(v) => atualizarItem(item.id, "duracao", v)} />
+                      </>
+                    )}
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="flex flex-col gap-2">
+                        <Label>Dose *</Label>
+                        <Input value={item.dose} onChange={(e) => atualizarItem(item.id, "dose", e.target.value)} placeholder="Ex.: 150 mg (5 mL) por dose" />
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        <Label>Via</Label>
+                        <Input value={item.via} onChange={(e) => atualizarItem(item.id, "via", e.target.value)} placeholder="Oral" />
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        <Label>Intervalo *</Label>
+                        <Input value={item.intervalo} onChange={(e) => atualizarItem(item.id, "intervalo", e.target.value)} placeholder="Ex.: a cada 8h" />
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        <Label>Duração *</Label>
+                        <Input value={item.duracao} onChange={(e) => atualizarItem(item.id, "duracao", e.target.value)} placeholder="Ex.: 5 dias" />
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        <Label>Quantidade total *</Label>
+                        <Input value={item.quantidade} onChange={(e) => atualizarItem(item.id, "quantidade", e.target.value)} placeholder="Ex.: 1 frasco" />
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        <Label>Observações do medicamento</Label>
+                        <Textarea value={item.observacoes} onChange={(e) => atualizarItem(item.id, "observacoes", e.target.value)} className="min-h-12" placeholder="Ex.: após as refeições" />
+                      </div>
                     </div>
                   </CardContent>
                 </Card>
-              ))}
-              {alertasReceita.length > 0 && (
+                );
+              })}
+              {bloqueiosReceita.length > 0 && (
+                <div className="flex flex-col gap-2 rounded-2xl border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
+                  <p className="flex items-center gap-2 font-bold"><AlertTriangle className="size-4" /> Receita bloqueada — corrija antes de continuar</p>
+                  {bloqueiosReceita.map((b) => (
+                    <p key={b.mensagem}>{b.mensagem}</p>
+                  ))}
+                </div>
+              )}
+              {(alertasReceita.length > 0 || faixasReferencia.length > 0) && (
                 <div className="flex flex-col gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
                   <p className="font-semibold">Conferência de dose e alergia</p>
-                  {alertasReceita.map((a) => (
-                    <p key={a}>{a}</p>
+                  {faixasReferencia.map((f) => (
+                    <p key={f}>{f}</p>
                   ))}
+                  {alertasReceita.map((a) => (
+                    <p key={a.mensagem}>{a.mensagem}</p>
+                  ))}
+                  {alertasReceita.length > 0 && (
+                    <label className="flex items-center gap-2 text-xs font-medium">
+                      <Checkbox checked={riscoConfirmado} onCheckedChange={(v) => setAssinaturaConfirmada(v ? assinaturaAtual : null)} />
+                      Revisei os alertas e confirmo a receita
+                    </label>
+                  )}
                 </div>
               )}
               <Card>
@@ -613,12 +967,30 @@ export default function ReceitasPage() {
             <Card>
               <CardHeader className="pb-2"><CardTitle className="text-base">Pré-visualização</CardTitle></CardHeader>
               <CardContent className="p-4 pt-0 sm:p-5 sm:pt-0">
+                {itens.some((i) => itemManual(i)) && (
+                  <p className="mb-4 flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                    <BadgeAlert className="mt-0.5 size-4 shrink-0" />
+                    Há item digitado à mão, sem conferência automática de alergia/dose: confira esse item manualmente antes de assinar.
+                  </p>
+                )}
+                {bloqueiosReceita.length > 0 && (
+                  <div className="mb-4 flex flex-col gap-2 rounded-2xl border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
+                    <p className="flex items-center gap-2 font-bold"><AlertTriangle className="size-4" /> Receita bloqueada — o PDF não sai assim</p>
+                    {bloqueiosReceita.map((b) => (
+                      <p key={b.mensagem}>{b.mensagem}</p>
+                    ))}
+                  </div>
+                )}
                 {alertasReceita.length > 0 && (
                   <div className="mb-4 flex flex-col gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
                     <p className="font-semibold">Conferência profissional obrigatória</p>
                     {alertasReceita.map((a) => (
-                      <p key={a}>{a}</p>
+                      <p key={a.mensagem}>{a.mensagem}</p>
                     ))}
+                    <label className="flex items-center gap-2 text-xs font-medium">
+                      <Checkbox checked={riscoConfirmado} onCheckedChange={(v) => setAssinaturaConfirmada(v ? assinaturaAtual : null)} />
+                      Revisei os alertas e confirmo a receita
+                    </label>
                   </div>
                 )}
                 <pre className="whitespace-pre-wrap rounded-2xl bg-muted/40 p-5 text-sm leading-relaxed">{texto}</pre>
@@ -649,7 +1021,7 @@ export default function ReceitasPage() {
           <span className="hidden sm:block" />
         )}
         {etapa < passos.length - 1 ? (
-          <Button onClick={() => setEtapa(etapa + 1)} className="ml-auto h-14 flex-1 rounded-2xl text-base font-bold sm:max-w-xs">
+          <Button onClick={avancar} className="ml-auto h-14 flex-1 rounded-2xl text-base font-bold sm:max-w-xs">
             Continuar <ChevronRight data-icon="inline-end" />
           </Button>
         ) : (
@@ -657,7 +1029,14 @@ export default function ReceitasPage() {
             <FileDown data-icon="inline-start" /> Gerar PDF
           </Button>
         )}
-      </div>
+            </div>
+
+      <ModalSeguranca
+        estado={modalSeguranca}
+        onFechar={() => setModalSeguranca(null)}
+        onRevisarSeguranca={() => setEtapa(1)}
+        rotuloRevisar="Revisar alergias/dados do paciente"
+      />
     </div>
   );
 }

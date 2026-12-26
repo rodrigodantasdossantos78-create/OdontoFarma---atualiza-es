@@ -12,13 +12,22 @@ import {
   validarDataPesagem,
   validarParametros,
 } from "@/lib/calculos";
+import { plausibilidadePesoIdade, riscoCardiovascular } from "@/lib/seguranca";
 import {
-  avaliarAlergia,
-  avaliarCondicoes,
-  avaliarMedicamentosEmUso,
-  plausibilidadePesoIdade,
-  riscoCardiovascular,
-} from "@/lib/seguranca";
+  CHIPS_ALERGIAS,
+  CHIPS_CONDICOES,
+  CHIPS_EM_USO,
+  PERFIL_SEGURANCA_VAZIO,
+  assinaturaPerfil,
+  avaliarProduto,
+  conflitoNenhuma,
+  perguntasPendentes,
+  resumoGrupo,
+  textoCondicoes,
+  type PerfilSeguranca,
+} from "@/lib/perfil-seguranca";
+import { GrupoChipsSeguranca } from "@/components/seguranca-chips";
+import { ModalSeguranca, type ModalSegurancaEstado } from "@/components/modal-seguranca";
 import type { LimiteAnestesico } from "@/lib/calculos";
 import type { Apresentacao, Medicamento, ResultadoCalculo } from "@/lib/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,7 +35,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -77,9 +85,8 @@ export default function CalculadoraPage() {
   const [modoEscolhido, setModoEscolhido] = useState(false);
   const [buscaProduto, setBuscaProduto] = useState("");
   const [erroEtapa, setErroEtapa] = useState<string | null>(null);
-  const [alergias, setAlergias] = useState("");
-  const [condicoes, setCondicoes] = useState("");
-  const [medicamentosUso, setMedicamentosUso] = useState("");
+  const [perfil, setPerfil] = useState<PerfilSeguranca>(PERFIL_SEGURANCA_VAZIO);
+  const [modalSeguranca, setModalSeguranca] = useState<ModalSegurancaEstado | null>(null);
   const [dataPesagem, setDataPesagem] = useState("");
   const [erroPesagem, setErroPesagem] = useState<string | null>(null);
   // "Hoje" só no cliente (evita valor instável no prerender do Next).
@@ -90,14 +97,17 @@ export default function CalculadoraPage() {
   const [pesoConfirmado, setPesoConfirmado] = useState(false);
   const [plausibilidadeConfirmada, setPlausibilidadeConfirmada] = useState(false);
   const [profilaxia, setProfilaxia] = useState(false);
-  const [riscoConfirmado, setRiscoConfirmado] = useState(false);
+  // "Revisei o risco" vale só para a assinatura confirmada: trocar de
+  // produto/apresentação ou editar alergias/condições/em uso/dose muda
+  // a assinatura e a confirmação cai sozinha.
+  const [assinaturaConfirmada, setAssinaturaConfirmada] = useState<string | null>(null);
 
   // Corrigiu qualquer campo do fluxo, o banner de erro some na hora
   // (sem esperar tocar em Continuar de novo).
   useEffect(() => {
     setErroEtapa(null);
     setErros([]);
-  }, [peso, dataPesagem, pesoConfirmado, riscoConfirmado, modoEscolhido, medId, apId, doseMgKg, dosesPorDia, duracao, tubetesProcedimento, alergias, condicoes]);
+  }, [peso, dataPesagem, pesoConfirmado, modoEscolhido, medId, apId, doseMgKg, dosesPorDia, duracao, tubetesProcedimento, perfil]);
 
 
   const medicamentosFiltrados = useMemo(
@@ -116,7 +126,7 @@ export default function CalculadoraPage() {
   }, [medicamentosFiltrados, buscaProduto]);
   const med = useMemo(() => medicamentos.find((m) => m.id === medId), [medId]);
   const topico = !!med?.topico;
-  const riscoCardio = riscoCardiovascular(condicoes);
+  const riscoCardio = riscoCardiovascular(textoCondicoes(perfil));
   const plausibilidade =
     idadeValor.trim() !== "" && Number(peso) > 0
       ? plausibilidadePesoIdade(Number(peso), idadeMeses)
@@ -187,26 +197,30 @@ export default function CalculadoraPage() {
   const pesoDesatualizado = useMemo(() => pesagemDesatualizada(dataPesagem), [dataPesagem]);
   const pesoBloqueado = pesoDesatualizado && !pesoConfirmado;
 
-  const avaliacaoAlergia = useMemo(
-    () => (med ? avaliarAlergia(med, alergias) : { bloqueios: [], alertas: [] }),
-    [med, alergias]
+  const avaliacaoMed = useMemo(
+    () => (med ? avaliarProduto(med, perfil, idadeMeses, pesoNumero) : null),
+    [med, perfil, idadeMeses, pesoNumero]
   );
-  const avaliacaoCondicoes = useMemo(
-    () => (med ? avaliarCondicoes(med, condicoes) : { bloqueios: [], alertas: [] }),
-    [med, condicoes]
-  );
-  const alertasEmUso = useMemo(
-    () => (med ? avaliarMedicamentosEmUso(med, medicamentosUso) : []),
-    [med, medicamentosUso]
-  );
-  const bloqueiosSeguranca = [...avaliacaoAlergia.bloqueios, ...avaliacaoCondicoes.bloqueios];
-  const alertasSeguranca = [
-    ...avaliacaoAlergia.alertas,
-    ...avaliacaoCondicoes.alertas,
-    ...alertasEmUso,
-  ];
+  const bloqueiosSeguranca = avaliacaoMed?.bloqueios.map((b) => b.mensagem) ?? [];
+  const alertasSeguranca = avaliacaoMed?.alertas.map((a) => a.mensagem) ?? [];
   const alergiaCritica = bloqueiosSeguranca.length > 0;
-  const contraindicacaoEncontrada = alertasSeguranca[0] ?? null;
+  // Badge pré-calculado de cada cartão da etapa Produto.
+  const avaliacoesProduto = useMemo(() => {
+    const mapa = new Map<string, ReturnType<typeof avaliarProduto>>();
+    for (const m of produtosVisiveis) mapa.set(m.id, avaliarProduto(m, perfil, idadeMeses, pesoNumero));
+    return mapa;
+  }, [produtosVisiveis, perfil, idadeMeses, pesoNumero]);
+  const montarAssinatura = (partes: {
+    medId: string; apId: string; doseMgKg: string; dosesPorDia: string;
+    duracao: string; profilaxia: boolean;
+  }) =>
+    [
+      assinaturaPerfil(perfil),
+      partes.medId, partes.apId, partes.doseMgKg, partes.dosesPorDia,
+      partes.duracao, tubetesProcedimento, partes.profilaxia ? "profilaxia" : "",
+    ].join("§");
+  const assinaturaAtual = montarAssinatura({ medId, apId, doseMgKg, dosesPorDia, duracao, profilaxia });
+  const riscoConfirmado = assinaturaConfirmada !== null && assinaturaConfirmada === assinaturaAtual;
 
   const limitesAnestesicos = useMemo(() => {
     if (!anestesico || !(Number(peso) > 0)) return [] as {
@@ -337,15 +351,14 @@ export default function CalculadoraPage() {
     setDuracao("");
     setTubetesProcedimento("");
     setOrientacaoAberta(false);
-    setAlergias("");
-    setCondicoes("");
-    setMedicamentosUso("");
+    setPerfil(PERFIL_SEGURANCA_VAZIO);
+    setModalSeguranca(null);
     setDataPesagem("");
     setErroPesagem(null);
     setPesoConfirmado(false);
     setPlausibilidadeConfirmada(false);
     setProfilaxia(false);
-    setRiscoConfirmado(false);
+    setAssinaturaConfirmada(null);
     setEtapa(0);
     setSubEtapa(0);
     setModoEscolhido(false);
@@ -370,6 +383,13 @@ export default function CalculadoraPage() {
     if (pesoBloqueado) {
       setErros(["Confirme o peso atual antes de calcular."]);
       toast.error("Peso desatualizado: confirme o peso atual.");
+      return;
+    }
+    const pendentes = perguntasPendentes(perfil);
+    if (pendentes.length) {
+      setErros(pendentes);
+      toast.error("Responda a etapa de Segurança para continuar.");
+      setEtapa(1);
       return;
     }
     if (bloqueiosSeguranca.length) {
@@ -458,19 +478,48 @@ export default function CalculadoraPage() {
   }
 
   function selecionarProduto(m: Medicamento) {
-    setMedId(m.id);
-    setProfilaxia(false);
-    setDoseMgKg(
-      modo === "anestesico" ? String(m.doseMgKgPorDose.max) : m.regime === "azitromicina" ? "10" : ""
-    );
-    setDosesPorDia(
-      m.regime === "azitromicina" ? "1" : m.apresentacoes[0]?.frequenciaFixa ? String(m.apresentacoes[0].frequenciaFixa) : m.id === "amoxicilina" ? "2" : ""
-    );
-    setDuracao(m.regime === "azitromicina" ? "5" : "");
-    setApId(m.apresentacoes[0]?.id ?? "");
-    setResultado(null);
-    setErros([]);
-    setErroEtapa(null);
+    const avaliacao = avaliarProduto(m, perfil, idadeMeses, pesoNumero);
+    if (avaliacao.bloqueios.length) {
+      // Bloqueado: não seleciona e não oferece "continuar mesmo assim".
+      setModalSeguranca({ tipo: "bloqueio", produtoNome: m.nome, problemas: avaliacao.bloqueios });
+      return;
+    }
+    const padroes = {
+      medId: m.id,
+      apId: m.apresentacoes[0]?.id ?? "",
+      doseMgKg:
+        modo === "anestesico" ? String(m.doseMgKgPorDose.max) : m.regime === "azitromicina" ? "10" : "",
+      dosesPorDia:
+        m.regime === "azitromicina" ? "1" : m.apresentacoes[0]?.frequenciaFixa ? String(m.apresentacoes[0].frequenciaFixa) : m.id === "amoxicilina" ? "2" : "",
+      duracao: m.regime === "azitromicina" ? "5" : "",
+      profilaxia: false,
+    };
+    const aplicar = () => {
+      setMedId(padroes.medId);
+      setProfilaxia(false);
+      setDoseMgKg(padroes.doseMgKg);
+      setDosesPorDia(padroes.dosesPorDia);
+      setDuracao(padroes.duracao);
+      setApId(padroes.apId);
+      setResultado(null);
+      setErros([]);
+      setErroEtapa(null);
+    };
+    if (avaliacao.alertas.length && m.id !== medId) {
+      // Modal único com todos os alertas relevantes (sulfito, cardiopata,
+      // duplicação…): só seleciona depois do "Revisei o risco".
+      setModalSeguranca({
+        tipo: "alerta",
+        produtoNome: m.nome,
+        problemas: avaliacao.alertas,
+        onConfirmarRisco: () => {
+          aplicar();
+          setAssinaturaConfirmada(montarAssinatura(padroes));
+        },
+      });
+      return;
+    }
+    aplicar();
   }
 
   function falharEtapa(mensagem: string, focoId?: string) {
@@ -500,6 +549,15 @@ export default function CalculadoraPage() {
       if (pesoBloqueado) {
         return falharEtapa("Pesagem com mais de 90 dias: confirme o peso atual para continuar.");
       }
+      const pendentes = perguntasPendentes(perfil);
+      if (pendentes.length) return falharEtapa(pendentes[0]);
+      if (
+        conflitoNenhuma(CHIPS_ALERGIAS, perfil.alergias) ||
+        conflitoNenhuma(CHIPS_CONDICOES, perfil.condicoes) ||
+        conflitoNenhuma(CHIPS_EM_USO, perfil.emUso)
+      ) {
+        return falharEtapa("Há conflito entre “nenhuma/nenhum” marcado e o texto livre. Corrija antes de continuar.");
+      }
       setEtapa(2);
       setSubEtapa(0);
       return;
@@ -511,6 +569,10 @@ export default function CalculadoraPage() {
     }
     if (etapa === 2 && subEtapa === 1) {
       if (!med) return falharEtapa(anestesico ? "Toque em um anestésico para selecionar." : "Toque em um medicamento para selecionar.");
+      if (avaliacaoMed?.bloqueios.length) {
+        setModalSeguranca({ tipo: "bloqueio", produtoNome: med.nome, problemas: avaliacaoMed.bloqueios });
+        return;
+      }
       if (topico) {
         if (med.idadeMinimaMeses !== undefined && idadeMeses < med.idadeMinimaMeses)
           return falharEtapa(`${med.nome}: não usar abaixo de ${fmtNumero(med.idadeMinimaMeses / 12)} anos.`);
@@ -684,7 +746,7 @@ export default function CalculadoraPage() {
               <div className="flex flex-col gap-2">
                 <Label htmlFor="idade">Idade <span className="text-destructive" aria-hidden="true">*</span></Label>
                 <div className="flex gap-2">
-                  <Input id="idade" type="number" min={0} value={idadeValor} onChange={(e) => setIdadeValor(e.target.value)} className="flex-1" />
+                  <Input id="idade" type="number" min={0} value={idadeValor} onChange={(e) => { setIdadeValor(e.target.value); setPlausibilidadeConfirmada(false); }} className="flex-1" />
                   <div className="flex shrink-0 gap-1 rounded-xl border border-border bg-card p-1" role="radiogroup" aria-label="Unidade da idade">
                     {(["anos", "meses"] as const).map((u) => (
                       <button
@@ -707,7 +769,7 @@ export default function CalculadoraPage() {
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="peso">Peso (kg) <span className="text-destructive" aria-hidden="true">*</span></Label>
-                <Input id="peso" type="number" step="0.1" min={0} value={peso} onChange={(e) => setPeso(e.target.value)} />
+                <Input id="peso" type="number" step="0.1" min={0} value={peso} onChange={(e) => { setPeso(e.target.value); setPlausibilidadeConfirmada(false); setPesoConfirmado(false); }} />
               </div>
               {plausibilidade && (
                 <div className="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200 sm:col-span-2">
@@ -775,33 +837,30 @@ export default function CalculadoraPage() {
                     </div>
                   </div>
                 )}
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="alergias">Alergias conhecidas</Label>
-                  <Textarea
-                    id="alergias"
-                    value={alergias}
-                    onChange={(e) => setAlergias(e.target.value)}
-                    placeholder="Ex.: penicilina, aspirina/AINE, metamizol, sulfito, lidocaína"
-                  />
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="condicoes">Condições clínicas relevantes</Label>
-                  <Textarea
-                    id="condicoes"
-                    value={condicoes}
-                    onChange={(e) => setCondicoes(e.target.value)}
-                    placeholder="Ex.: cardiopatia, asma, dengue, diabetes, gravidez, G6PD"
-                  />
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="medicamentosUso">Medicamentos em uso</Label>
-                  <Textarea
-                    id="medicamentosUso"
-                    value={medicamentosUso}
-                    onChange={(e) => setMedicamentosUso(e.target.value)}
-                    placeholder="Ex.: paracetamol, ibuprofeno, anticoagulante, corticoide"
-                  />
-                </div>
+                <GrupoChipsSeguranca
+                  id="alergias"
+                  titulo="Alergias conhecidas"
+                  opcoes={CHIPS_ALERGIAS}
+                  grupo={perfil.alergias}
+                  onChange={(alergias) => setPerfil((p) => ({ ...p, alergias }))}
+                  placeholderTexto="Texto livre complementar (marcas valem: Novalgina, Benzetacil, Xylocaína…). Ex.: alergia a penicilina na infância"
+                />
+                <GrupoChipsSeguranca
+                  id="condicoes"
+                  titulo="Condições clínicas relevantes"
+                  opcoes={CHIPS_CONDICOES}
+                  grupo={perfil.condicoes}
+                  onChange={(condicoes) => setPerfil((p) => ({ ...p, condicoes }))}
+                  placeholderTexto="Texto livre complementar. Ex.: cardiopatia congênita corrigida"
+                />
+                <GrupoChipsSeguranca
+                  id="medicamentosUso"
+                  titulo="Medicamentos em uso"
+                  opcoes={CHIPS_EM_USO}
+                  grupo={perfil.emUso}
+                  onChange={(emUso) => setPerfil((p) => ({ ...p, emUso }))}
+                  placeholderTexto="Texto livre complementar (marcas valem: Tylenol, Advil, Marevan…). Ex.: Tylenol quando tem febre"
+                />
                 {bloqueiosSeguranca.map((b) => (
                   <div key={b} className="flex items-start gap-2 rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0" />
@@ -817,7 +876,7 @@ export default function CalculadoraPage() {
                       </span>
                     ))}
                     <label className="flex items-center gap-2 text-xs">
-                      <Checkbox checked={riscoConfirmado} onCheckedChange={(v) => setRiscoConfirmado(!!v)} />
+                      <Checkbox checked={riscoConfirmado} onCheckedChange={(v) => setAssinaturaConfirmada(v ? assinaturaAtual : null)} />
                       Revisei os alertas e confirmo o cálculo
                     </label>
                   </div>
@@ -908,6 +967,7 @@ export default function CalculadoraPage() {
                 const limiteCard = anestesico
                   ? limitesAnestesicos.find((x) => x.med.id === m.id)?.limite
                   : undefined;
+                const badgeSeguranca = avaliacoesProduto.get(m.id)?.badge;
                 return (
                   <button
                     key={m.id}
@@ -915,10 +975,15 @@ export default function CalculadoraPage() {
                     role="radio"
                     aria-checked={selecionado}
                     onClick={() => selecionarProduto(m)}
+                    aria-label={badgeSeguranca ? `${m.nome} — ${badgeSeguranca.texto}` : m.nome}
                     className={`relative flex min-h-20 flex-col items-start gap-1 rounded-2xl border-2 p-3.5 text-left transition-all lg:p-4 ${
                       selecionado
                         ? "border-primary bg-primary/10 shadow-md ring-4 ring-primary/20"
-                        : "border-border bg-card hover:border-primary/50 hover:bg-primary/5"
+                        : badgeSeguranca?.nivel === "bloqueio"
+                          ? "border-destructive/60 bg-destructive/5 hover:border-destructive"
+                          : badgeSeguranca?.nivel === "alerta"
+                            ? "border-amber-400/70 bg-amber-50/60 hover:border-amber-500 dark:bg-amber-500/5"
+                            : "border-border bg-card hover:border-primary/50 hover:bg-primary/5"
                     }`}
                   >
                     {selecionado && (
@@ -939,9 +1004,16 @@ export default function CalculadoraPage() {
                     ) : (
                       <span className="mt-1 text-sm text-muted-foreground">Uso tópico — orientação, sem cálculo</span>
                     )}
-                    {m.idadeMinimaMeses !== undefined && idadeMeses < m.idadeMinimaMeses && (
-                      <span className="mt-1 rounded-full bg-destructive/10 px-2.5 py-1 text-xs font-semibold text-destructive">
-                        Não usar abaixo de {m.idadeMinimaMeses >= 12 ? `${fmtNumero(m.idadeMinimaMeses / 12)} anos` : `${m.idadeMinimaMeses} meses`} (bula)
+                    {badgeSeguranca && (
+                      <span
+                        className={`mt-1 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${
+                          badgeSeguranca.nivel === "bloqueio"
+                            ? "bg-destructive text-white"
+                            : "bg-amber-400 text-amber-950"
+                        }`}
+                      >
+                        <AlertTriangle className="size-3.5" />
+                        {badgeSeguranca.texto}
                       </span>
                     )}
                   </button>
@@ -957,6 +1029,13 @@ export default function CalculadoraPage() {
             {med && (
               <div className="animate-fade-in flex flex-col gap-3">
                 <h3 className="text-lg font-bold">Apresentação</h3>
+                {med.id === "prednisolona" && (
+                  <p className="flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                    Confira o frasco: prednisolona <strong>3 mg/mL</strong> e <strong>1 mg/mL</strong> coexistem
+                    no Brasil — trocar uma pela outra erra a dose em 3×.
+                  </p>
+                )}
                 {topico ? (
                   <div className="flex flex-col gap-2 rounded-2xl border border-primary/30 bg-primary/5 p-4">
                     <p className="font-semibold">Orientação tópica — {med.nome}</p>
@@ -1216,12 +1295,12 @@ export default function CalculadoraPage() {
                 )}
               </div>
             )}
-            {(alergias.trim() || condicoes.trim() || medicamentosUso.trim()) && (
+            {(resumoGrupo(CHIPS_ALERGIAS, perfil.alergias) || resumoGrupo(CHIPS_CONDICOES, perfil.condicoes) || resumoGrupo(CHIPS_EM_USO, perfil.emUso)) && (
               <div className="rounded-xl border border-border/70 bg-muted/30 p-3 text-xs text-muted-foreground">
                 <p className="font-semibold text-foreground">Dados de segurança informados</p>
-                {alergias.trim() && <p className="mt-1">Alergias: {alergias.trim()}</p>}
-                {condicoes.trim() && <p>Condições: {condicoes.trim()}</p>}
-                {medicamentosUso.trim() && <p>Em uso: {medicamentosUso.trim()}</p>}
+                {resumoGrupo(CHIPS_ALERGIAS, perfil.alergias) && <p className="mt-1">Alergias: {resumoGrupo(CHIPS_ALERGIAS, perfil.alergias)}</p>}
+                {resumoGrupo(CHIPS_CONDICOES, perfil.condicoes) && <p>Condições: {resumoGrupo(CHIPS_CONDICOES, perfil.condicoes)}</p>}
+                {resumoGrupo(CHIPS_EM_USO, perfil.emUso) && <p>Em uso: {resumoGrupo(CHIPS_EM_USO, perfil.emUso)}</p>}
               </div>
             )}
             {bloqueiosSeguranca.map((b) => (
@@ -1239,7 +1318,7 @@ export default function CalculadoraPage() {
                   </span>
                 ))}
                 <label className="flex items-center gap-2 text-xs">
-                  <Checkbox checked={riscoConfirmado} onCheckedChange={(v) => setRiscoConfirmado(!!v)} />
+                  <Checkbox checked={riscoConfirmado} onCheckedChange={(v) => setAssinaturaConfirmada(v ? assinaturaAtual : null)} />
                   Revisei os alertas e confirmo o cálculo
                 </label>
               </div>
@@ -1555,6 +1634,15 @@ export default function CalculadoraPage() {
           </Button>
         )}
       </div>
+
+      <ModalSeguranca
+        estado={modalSeguranca}
+        onFechar={() => setModalSeguranca(null)}
+        onRevisarSeguranca={() => {
+          setEtapa(1);
+          setSubEtapa(0);
+        }}
+      />
 
       <Dialog open={orientacaoAberta} onOpenChange={setOrientacaoAberta}>
         <DialogContent className="sm:max-w-lg">

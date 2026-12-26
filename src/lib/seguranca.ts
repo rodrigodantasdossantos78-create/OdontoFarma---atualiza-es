@@ -10,15 +10,94 @@ export function normalizarTexto(texto: string): string {
     .trim();
 }
 
-function contemAlgum(textoNormalizado: string, termos: string[]): string | null {
-  const acolchoado = ` ${textoNormalizado} `;
+const PALAVRAS_NEGACAO = new Set([
+  "sem", "nao", "nega", "negam", "nenhuma", "nenhum", "ausencia", "livre",
+  "descarta", "descartada", "descartado", "exclui", "excluida", "excluido",
+]);
+const PONTE_NEGACAO = /^(alerg|uso|usa|usando|historico|conhecid|tem|apresenta|refere|relata|condicao|doenca|medicamento)/;
+const NEGACAO_POSTERIOR = new Set(["negada", "negado", "descartada", "descartado", "excluida", "excluido", "ausente"]);
+
+/**
+ * Termo presente E afirmado: "sem alergia a penicilina", "nega dengue",
+ * "não usa anticoagulante" e "penicilina negada" NÃO contam. A negação
+ * vale dentro da mesma oração (separada por vírgula/ponto/"mas").
+ */
+export function contemTermoAfirmado(texto: string, termo: string): boolean {
+  const alvo = normalizarTexto(termo).split(" ").filter(Boolean);
+  if (!alvo.length) return false;
+  const clausulas = texto.split(/[,;.\n]|\bmas\b|\bporém\b|\bporem\b/i);
+  for (const clausula of clausulas) {
+    const tokens = normalizarTexto(clausula).split(" ").filter(Boolean);
+    for (let i = 0; i + alvo.length <= tokens.length; i++) {
+      if (!alvo.every((t, j) => tokens[i + j] === t)) continue;
+      // negação depois: "penicilina negada/descartada"
+      const depois = tokens.slice(i + alvo.length, i + alvo.length + 2);
+      if (depois.some((t) => NEGACAO_POSTERIOR.has(t))) continue;
+      // negação antes, na mesma oração
+      let negado = false;
+      for (let k = Math.max(0, i - 6); k < i; k++) {
+        if (!PALAVRAS_NEGACAO.has(tokens[k])) continue;
+        const entre = tokens.slice(k + 1, i);
+        if (i - k <= 2 || entre.some((t) => PONTE_NEGACAO.test(t))) negado = true;
+      }
+      if (!negado) return true;
+    }
+  }
+  return false;
+}
+
+function contemAlgum(texto: string, termos: string[]): string | null {
   for (const termo of termos) {
-    const t = normalizarTexto(termo);
-    if (t && acolchoado.includes(` ${t} `)) return termo;
-    // termos compostos também casam como substring com fronteira inicial
-    if (t.includes(" ") && textoNormalizado.includes(t)) return termo;
+    if (contemTermoAfirmado(texto, termo)) return termo;
   }
   return null;
+}
+
+/** Marcas e sinônimos comuns → princípio/classe canônica. */
+const SINONIMOS: [string, string][] = [
+  ["novalgina", "dipirona metamizol"],
+  ["anador", "dipirona metamizol"],
+  ["dorflex", "dipirona metamizol"],
+  ["metamizol", "dipirona"],
+  ["benzetacil", "penicilina"],
+  ["penicilina benzatina", "penicilina"],
+  ["xylocaina", "lidocaina"],
+  ["tylenol", "paracetamol acetaminofeno"],
+  ["acetaminofeno", "paracetamol"],
+  ["advil", "ibuprofeno aine"],
+  ["alivium", "ibuprofeno aine"],
+  ["voltaren", "diclofenaco aine"],
+  ["cataflam", "diclofenaco aine"],
+  ["profenid", "cetoprofeno aine"],
+  ["clavulin", "amoxicilina clavulanato penicilina"],
+  ["amoxil", "amoxicilina penicilina"],
+  ["zitromax", "azitromicina macrolideo"],
+  ["astro", "azitromicina macrolideo"],
+  ["dalacin", "clindamicina"],
+  ["keflex", "cefalexina cefalosporina"],
+  ["decadron", "dexametasona corticoide"],
+  ["predsim", "prednisolona corticoide"],
+  ["prelone", "prednisolona corticoide"],
+  ["marevan", "varfarina anticoagulante"],
+  ["clexane", "anticoagulante"],
+  ["xarelto", "anticoagulante"],
+  ["eliquis", "anticoagulante"],
+  ["adrenalina", "epinefrina"],
+  ["clorhexidina", "clorexidina"],
+  ["aas", "aspirina aine"],
+];
+
+/**
+ * Acrescenta o princípio canônico quando a marca/sinônimo é afirmado
+ * (negação respeitada: "sem alergia a Novalgina" não vira dipirona).
+ */
+export function expandirSinonimos(texto: string): string {
+  if (!normalizarTexto(texto)) return texto;
+  const extras: string[] = [];
+  for (const [marca, canonico] of SINONIMOS) {
+    if (contemTermoAfirmado(texto, marca)) extras.push(canonico);
+  }
+  return extras.length ? `${texto}; ${extras.join("; ")}` : texto;
 }
 
 export interface AvaliacaoSeguranca {
@@ -42,8 +121,8 @@ const MACROLIDEOS = ["macrolideo", "macrolideos", "azitromicina", "claritromicin
 export function avaliarAlergia(med: Medicamento, alergias: string): AvaliacaoSeguranca {
   const bloqueios: string[] = [];
   const alertas: string[] = [];
-  const texto = normalizarTexto(alergias);
-  if (!texto) return { bloqueios, alertas };
+  const texto = expandirSinonimos(alergias);
+  if (!normalizarTexto(texto)) return { bloqueios, alertas };
 
   const principio = normalizarTexto(med.principioAtivo);
   const nome = normalizarTexto(med.nome);
@@ -100,12 +179,24 @@ export function avaliarAlergia(med: Medicamento, alergias: string): AvaliacaoSeg
   if (med.id === "clorexidina" && contemAlgum(texto, ["clorexidina", "clorhexidina"])) {
     if (!direto) bloqueios.push("Alergia a clorexidina registrada: não usar.");
   }
+  if (med.id === "paracetamol" && contemAlgum(texto, AINES)) {
+    alertas.push("Alergia a AINE/aspirina registrada: paracetamol costuma ser tolerado, mas em dose alta pode desencadear reação em sensíveis a AINEs — revisão clínica.");
+  }
+  if (med.id === "ibuprofeno" && contemAlgum(texto, ["dipirona", "metamizol"])) {
+    alertas.push("Alergia a dipirona/metamizol registrada: reação cruzada com AINEs é descrita em sensíveis — revisão clínica antes de usar ibuprofeno.");
+  }
+  if (["dexametasona", "prednisolona"].includes(med.id) && contemAlgum(texto, ["corticoide", "corticosteroide", "glicocorticoide"])) {
+    bloqueios.push(`Alergia a corticoide registrada: ${med.nome} bloqueada até esclarecer qual corticoide causou a reação (há grupos com reação cruzada).`);
+  }
+  if (med.categoria === "Anestésicos locais" && contemAlgum(texto, ["amida", "amidas"])) {
+    bloqueios.push("Alergia registrada a anestésicos do tipo amida (classe): não anestesiar com amida até esclarecer o episódio e a alternativa segura.");
+  }
   return { bloqueios, alertas };
 }
 
 /** Condições que reduzem o teto de epinefrina para 0,04 mg/procedimento. */
 export function riscoCardiovascular(condicoes: string): boolean {
-  const texto = normalizarTexto(condicoes);
+  const texto = expandirSinonimos(condicoes);
   return !!contemAlgum(texto, [
     "cardiopatia", "cardiopata", "doenca cardiaca", "insuficiencia cardiaca",
     "hipertensao nao controlada", "hipertensao grave", "arritmia",
@@ -115,7 +206,7 @@ export function riscoCardiovascular(condicoes: string): boolean {
 }
 
 export function gestante(condicoes: string): boolean {
-  return !!contemAlgum(normalizarTexto(condicoes), ["gravidez", "gestante", "gravida", "gestacao"]);
+  return !!contemAlgum(condicoes, ["gravidez", "gestante", "gravida", "gestacao"]);
 }
 
 interface RegraCondicao {
@@ -127,7 +218,7 @@ interface RegraCondicao {
 /** Regras condição × medicamento (casamento por termo clínico, não palavra solta). */
 const REGRAS: Record<string, RegraCondicao[]> = {
   paracetamol: [
-    { termos: ["insuficiencia hepatica", "doenca hepatica grave", "hepatopatia grave", "cirrose"], mensagem: "Doença hepática registrada: paracetamol exige revisão (risco de hepatotoxicidade)." },
+    { termos: ["insuficiencia hepatica", "doenca hepatica", "hepatopatia", "cirrose", "ictericia"], mensagem: "Doença hepática/icterícia registrada: paracetamol exige revisão (risco de hepatotoxicidade)." },
   ],
   ibuprofeno: [
     { termos: ["dengue"], mensagem: "Dengue registrada: AINEs como ibuprofeno são contraindicados pelo risco de sangramento — não usar.", bloqueio: true },
@@ -140,6 +231,7 @@ const REGRAS: Record<string, RegraCondicao[]> = {
   dipirona: [
     { termos: ["agranulocitose", "neutropenia", "discrasia", "aplasia medular"], mensagem: "Distúrbio sanguíneo registrado: dipirona contraindicada (risco de agranulocitose) — não usar.", bloqueio: true },
     { termos: ["g6pd", "deficiencia de g6pd", "porfiria"], mensagem: "G6PD/porfiria registrada: dipirona exige revisão (hemólise/porfiria)." },
+    { termos: ["anemia"], mensagem: "Anemia registrada: dipirona exige revisão (discrasias sanguíneas são contraindicação de bula)." },
     { termos: ["asma"], mensagem: "Asma registrada: dipirona pode desencadear broncoespasmo em sensíveis a AINEs — revisão clínica." },
     { termos: ["gravidez", "gestante", "gravida"], mensagem: "Gravidez registrada: dipirona deve ser evitada, sobretudo no 3º trimestre — revisão clínica." },
   ],
@@ -163,18 +255,24 @@ const REGRAS: Record<string, RegraCondicao[]> = {
     { termos: ["diabetes", "hiperglicemia"], mensagem: "Diabetes registrado: corticoide pode elevar a glicemia — revisão clínica." },
     { termos: ["infeccao fungica", "tuberculose", "herpes ocular"], mensagem: "Infecção registrada: corticoide pode mascarar/agravá-la — revisão clínica." },
     { termos: ["gravidez", "gestante", "gravida"], mensagem: "Gravidez registrada: corticoide só com indicação clara — revisão clínica." },
+    { termos: ["ulcera", "sangramento gastrointestinal"], mensagem: "Úlcera/sangramento gastrointestinal registrado: corticoide aumenta o risco gastrointestinal — revisão clínica." },
+    { termos: ["varicela", "catapora"], mensagem: "Varicela registrada: corticoide pode agravar a infecção — revisão clínica." },
   ],
   prednisolona: [
     { termos: ["diabetes", "hiperglicemia"], mensagem: "Diabetes registrado: corticoide pode elevar a glicemia — revisão clínica." },
     { termos: ["infeccao fungica", "tuberculose", "herpes ocular"], mensagem: "Infecção registrada: corticoide pode mascarar/agravá-la — revisão clínica." },
     { termos: ["gravidez", "gestante", "gravida"], mensagem: "Gravidez registrada: corticoide só com indicação clara — revisão clínica." },
+    { termos: ["ulcera", "sangramento gastrointestinal"], mensagem: "Úlcera/sangramento gastrointestinal registrado: corticoide aumenta o risco gastrointestinal — revisão clínica." },
+    { termos: ["varicela", "catapora"], mensagem: "Varicela registrada: corticoide pode agravar a infecção — revisão clínica." },
   ],
   "lidocaina-epi": [
-    { termos: ["cardiopatia", "hipertireoidismo", "hipertensao nao controlada"], mensagem: "Condição cardiovascular/tireoidiana registrada: teto de epinefrina reduzido para 0,04 mg por procedimento." },
+    { termos: ["cardiopatia", "hipertireoidismo", "hipertensao nao controlada", "arritmia", "qt longo", "asa iii", "asa iv"], mensagem: "Condição cardiovascular/tireoidiana registrada: teto de epinefrina reduzido para 0,04 mg por procedimento." },
+    { termos: ["doenca hepatica", "insuficiencia hepatica"], mensagem: "Doença hepática registrada: amidas são metabolizados no fígado — revisão clínica e menor volume eficaz." },
   ],
   "articaina-epi": [
-    { termos: ["cardiopatia", "hipertireoidismo", "hipertensao nao controlada"], mensagem: "Condição cardiovascular/tireoidiana registrada: teto de epinefrina reduzido para 0,04 mg por procedimento." },
+    { termos: ["cardiopatia", "hipertireoidismo", "hipertensao nao controlada", "arritmia", "qt longo", "asa iii", "asa iv"], mensagem: "Condição cardiovascular/tireoidiana registrada: teto de epinefrina reduzido para 0,04 mg por procedimento." },
     { termos: ["metemoglobinemia", "g6pd", "anemia"], mensagem: "Anemia/G6PD/metemoglobinemia registrada: articaína exige revisão." },
+    { termos: ["doenca hepatica", "insuficiencia hepatica"], mensagem: "Doença hepática registrada: amidas são metabolizados no fígado — revisão clínica e menor volume eficaz." },
   ],
   mepivacaina: [
     { termos: ["doenca hepatica", "insuficiencia hepatica"], mensagem: "Doença hepática registrada: amidas são metabolizados no fígado — revisão clínica." },
@@ -182,15 +280,16 @@ const REGRAS: Record<string, RegraCondicao[]> = {
   "prilocaína-felypressina": [
     { termos: ["metemoglobinemia", "g6pd", "anemia"], mensagem: "Anemia/G6PD/metemoglobinemia registrada: prilocaína pode induzir metemoglobinemia dose-dependente — revisão clínica, sobretudo em lactentes." },
     { termos: ["gravidez", "gestante", "gravida"], mensagem: "Gravidez registrada: felypressina tem ação ocitócica — evitar; considere outro anestésico." },
-    { termos: ["cardiopatia", "hipertensao"], mensagem: "Cardiopatia/hipertensão registrada: felypressina também exige cautela cardiovascular — revisão clínica." },
+    { termos: ["cardiopatia", "hipertensao", "arritmia", "asa iii", "asa iv"], mensagem: "Cardiopatia/hipertensão/ASA III–IV registrada: felypressina também exige cautela cardiovascular (máx. 0,27 UI em ASA III–IV) — revisão clínica." },
+    { termos: ["doenca hepatica", "insuficiencia hepatica"], mensagem: "Doença hepática registrada: amidas são metabolizados no fígado — revisão clínica e menor volume eficaz." },
   ],
 };
 
 export function avaliarCondicoes(med: Medicamento, condicoes: string): AvaliacaoSeguranca {
   const bloqueios: string[] = [];
   const alertas: string[] = [];
-  const texto = normalizarTexto(condicoes);
-  if (!texto) return { bloqueios, alertas };
+  const texto = expandirSinonimos(condicoes);
+  if (!normalizarTexto(texto)) return { bloqueios, alertas };
   for (const regra of REGRAS[med.id] ?? []) {
     if (contemAlgum(texto, regra.termos)) {
       (regra.bloqueio ? bloqueios : alertas).push(regra.mensagem);
@@ -202,8 +301,8 @@ export function avaliarCondicoes(med: Medicamento, condicoes: string): Avaliacao
 /** Duplicações/interações simples a partir de "medicamentos em uso". */
 export function avaliarMedicamentosEmUso(med: Medicamento, emUso: string): string[] {
   const alertas: string[] = [];
-  const texto = normalizarTexto(emUso);
-  if (!texto) return alertas;
+  const texto = expandirSinonimos(emUso);
+  if (!normalizarTexto(texto)) return alertas;
   const usa = (termos: string[]) => !!contemAlgum(texto, termos);
 
   if (med.id === "paracetamol" && usa(["paracetamol", "acetaminofeno", "tylenol"])) {
@@ -228,10 +327,19 @@ export function avaliarMedicamentosEmUso(med: Medicamento, emUso: string): strin
   if (usa(["metotrexato"]) && med.id === "ibuprofeno") {
     alertas.push("Uso de metotrexato registrado: AINE aumenta a toxicidade do metotrexato — revisão clínica.");
   }
+  if (usa(["metotrexato"]) && med.id === "paracetamol") {
+    alertas.push("Uso de metotrexato registrado: somar o risco hepático antes de usar paracetamol — revisão clínica.");
+  }
+  if (usa(["metotrexato"]) && ["amoxicilina", "amoxicilina-clavulanato"].includes(med.id)) {
+    alertas.push("Uso de metotrexato registrado: penicilinas podem reduzir a eliminação do metotrexato — revisão clínica.");
+  }
+  if (["dexametasona", "prednisolona"].includes(med.id) && usa(AINES)) {
+    alertas.push("Paciente já usa AINE: corticoide + AINE aumenta o risco gastrointestinal — revisão clínica.");
+  }
   if (med.categoria === "Anestésicos locais" && usa(["propranolol", "beta bloqueador", "betabloqueador"]) && med.vasoconstrictor?.nome.toLowerCase().includes("epinefrina")) {
     alertas.push("Uso de betabloqueador não seletivo registrado: epinefrina pode causar hipertensão/bradicardia reflexa — revisão clínica.");
   }
-  if (med.categoria === "Anestésicos locais" && usa(["antidepressivo triciclico", "amitriptilina", "imipramina"]) && med.vasoconstrictor?.nome.toLowerCase().includes("epinefrina")) {
+  if (med.categoria === "Anestésicos locais" && usa(["antidepressivo triciclico", "triciclico", "amitriptilina", "imipramina"]) && med.vasoconstrictor?.nome.toLowerCase().includes("epinefrina")) {
     alertas.push("Uso de antidepressivo tricíclico registrado: potencializa a epinefrina — revisão clínica e menor dose eficaz.");
   }
   return alertas;

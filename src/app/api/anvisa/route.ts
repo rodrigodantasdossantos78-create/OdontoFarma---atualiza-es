@@ -47,20 +47,28 @@ export async function GET(req: NextRequest) {
   }
   const somenteRelevantes =
     req.nextUrl.searchParams.get("relevantes") !== "0";
+  const offsetBruto = Number(req.nextUrl.searchParams.get("offset") ?? "0");
+  const limiteBruto = Number(req.nextUrl.searchParams.get("limite") ?? "30");
+  const offset = Number.isFinite(offsetBruto)
+    ? Math.max(0, Math.floor(offsetBruto))
+    : 0;
+  const limite = Number.isFinite(limiteBruto)
+    ? Math.min(100, Math.max(1, Math.floor(limiteBruto)))
+    : 30;
 
   try {
     const csv = await baixarCsv();
-    const { total, resultados } = buscarNoCsvAnvisa(csv, termo, {
+    const busca = buscarNoCsvAnvisa(csv, termo, {
       somenteRelevantes,
-      limite: 30,
+      limite,
+      offset,
     });
     return NextResponse.json({
       fonte: ANVISA_FONTE,
       fonteUrl: ANVISA_CSV_URL,
       consultadoEm: new Date().toISOString(),
       arquivoBaixadoEm: cache ? new Date(cache.baixadoEm).toISOString() : null,
-      total,
-      resultados,
+      ...busca,
     });
   } catch {
     return NextResponse.json(

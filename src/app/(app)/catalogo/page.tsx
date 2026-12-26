@@ -30,10 +30,16 @@ export default function CatalogoPage() {
   const [termoAnvisa, setTermoAnvisa] = useState("");
   const [soRelevantes, setSoRelevantes] = useState(true);
   const [buscandoAnvisa, setBuscandoAnvisa] = useState(false);
+  const [buscandoMaisAnvisa, setBuscandoMaisAnvisa] = useState(false);
   const [resultadoAnvisa, setResultadoAnvisa] = useState<{
     total: number;
     resultados: ProdutoAnvisa[];
     consultadoEm: string;
+    termoInterpretado?: string;
+    correcaoAplicada?: boolean;
+    proximoOffset: number | null;
+    termoBuscado: string;
+    somenteRelevantes: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -55,27 +61,62 @@ export default function CatalogoPage() {
     };
   }, []);
 
-  async function buscarAnvisa() {
-    const termo = termoAnvisa.trim();
+  async function buscarAnvisa(mostrarMais = false) {
+    const termo = mostrarMais
+      ? resultadoAnvisa?.termoBuscado ?? ""
+      : termoAnvisa.trim();
+    const somenteRelevantes = mostrarMais
+      ? resultadoAnvisa?.somenteRelevantes ?? soRelevantes
+      : soRelevantes;
+    const offset = mostrarMais ? resultadoAnvisa?.proximoOffset : 0;
     if (termo.length < 3) {
       toast.error("Digite pelo menos 3 letras para buscar na ANVISA.");
       return;
     }
-    setBuscandoAnvisa(true);
+    if (mostrarMais && offset == null) return;
+
+    if (mostrarMais) setBuscandoMaisAnvisa(true);
+    else setBuscandoAnvisa(true);
     try {
       const resp = await fetch(
-        `/api/anvisa?q=${encodeURIComponent(termo)}&relevantes=${soRelevantes ? "1" : "0"}`
+        `/api/anvisa?q=${encodeURIComponent(termo)}&relevantes=${
+          somenteRelevantes ? "1" : "0"
+        }&offset=${offset ?? 0}&limite=30`
       );
       const dados = await resp.json().catch(() => null);
       if (!resp.ok) {
         toast.error(dados?.error ?? "Não foi possível consultar a ANVISA agora.");
         return;
       }
-      setResultadoAnvisa(dados);
+      setResultadoAnvisa((anterior) => {
+        if (!mostrarMais || !anterior) {
+          return {
+            ...dados,
+            termoBuscado: termo,
+            somenteRelevantes,
+          };
+        }
+        const registrosExistentes = new Set(
+          anterior.resultados.map((r) => r.registro || r.produto)
+        );
+        return {
+          ...dados,
+          resultados: [
+            ...anterior.resultados,
+            ...dados.resultados.filter(
+              (r: ProdutoAnvisa) =>
+                !registrosExistentes.has(r.registro || r.produto)
+            ),
+          ],
+          termoBuscado: termo,
+          somenteRelevantes,
+        };
+      });
     } catch {
       toast.error("Não foi possível consultar a ANVISA agora.");
     } finally {
       setBuscandoAnvisa(false);
+      setBuscandoMaisAnvisa(false);
     }
   }
 
@@ -218,6 +259,11 @@ export default function CatalogoPage() {
             sem posologia pediátrica conferida <strong>não deve ser usado para calcular</strong>;
             confira a bula no Bulário Eletrônico.
           </p>
+          <p className="text-sm text-muted-foreground">
+            Os resultados são as <strong>marcas e genéricos registrados na ANVISA</strong> para
+            esse princípio ativo, ordenados primeiro pelos nomes que indicam apresentação
+            pediátrica ou forma líquida oral.
+          </p>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="relative w-full min-w-0 sm:flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -238,62 +284,116 @@ export default function CatalogoPage() {
               />
               Só relevantes para odontopediatria
             </label>
-            <Button type="button" onClick={buscarAnvisa} disabled={buscandoAnvisa} className="shrink-0">
+            <Button type="button" onClick={() => buscarAnvisa()} disabled={buscandoAnvisa || buscandoMaisAnvisa} className="shrink-0">
               {buscandoAnvisa ? "Consultando ANVISA…" : "Buscar na ANVISA"}
             </Button>
           </div>
           {resultadoAnvisa && (
             <div className="flex flex-col gap-2">
               <p className="text-xs text-muted-foreground">
-                {resultadoAnvisa.total} registro(s) ativo(s) encontrado(s)
-                {resultadoAnvisa.total > resultadoAnvisa.resultados.length
-                  ? ` — mostrando os primeiros ${resultadoAnvisa.resultados.length}`
+                {resultadoAnvisa.correcaoAplicada && resultadoAnvisa.termoInterpretado
+                  ? `Mostrando resultados para “${resultadoAnvisa.termoInterpretado}”. `
                   : ""}
-                . Fonte: ANVISA, dados abertos de medicamentos registrados (arquivo mensal),
-                consultado em {new Date(resultadoAnvisa.consultadoEm).toLocaleString("pt-BR")}.
+                {resultadoAnvisa.total} registro(s) ativo(s) encontrado(s) — mostrando{" "}
+                {resultadoAnvisa.resultados.length} de {resultadoAnvisa.total}, do mais
+                relevante para odontopediatria para o menos relevante. Fonte: ANVISA, dados
+                abertos de medicamentos registrados (arquivo mensal), consultado em{" "}
+                {new Date(resultadoAnvisa.consultadoEm).toLocaleString("pt-BR")}.
               </p>
               {resultadoAnvisa.resultados.length === 0 ? (
                 <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
                   Nenhum registro ativo encontrado com esse termo
-                  {soRelevantes ? " entre os relevantes para odontopediatria — desmarque o filtro para ampliar" : ""}.
+                  {resultadoAnvisa.somenteRelevantes ? " entre os relevantes para odontopediatria — desmarque o filtro para ampliar" : ""}.
                 </p>
               ) : (
-                <div className="flex flex-col divide-y divide-border/60">
-                  {resultadoAnvisa.resultados.map((r) => (
-                    <div key={r.registro || r.produto} className="flex flex-col gap-1 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-                      <div className="min-w-0">
-                        <p className="break-words font-semibold">{r.produto}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {r.principioAtivo}
-                          {r.classeTerapeutica ? ` · ${r.classeTerapeutica}` : ""}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          Registro {r.registro || "—"}
-                          {r.categoriaRegulatoria ? ` · ${r.categoriaRegulatoria}` : ""}
-                          {r.empresa ? ` · ${r.empresa}` : ""}
-                          {r.vencimento ? ` · vence ${r.vencimento}` : ""}
-                        </p>
-                        {r.noCatalogo ? (
-                          <Badge variant="secondary" className="mt-1 gap-1">
-                            <ShieldCheck className="size-3" /> Princípio no catálogo de referência
-                          </Badge>
-                        ) : (
-                          <Badge variant="outline" className="mt-1 gap-1 border-amber-400 text-amber-700 dark:text-amber-300">
-                            <TriangleAlert className="size-3" /> Sem posologia pediátrica conferida — não usar para calcular
-                          </Badge>
-                        )}
-                      </div>
-                      <a
-                        href={`https://consultas.anvisa.gov.br/#/bulario/q/?nomeProduto=${encodeURIComponent(r.produto)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline"
-                      >
-                        Bula no Bulário ANVISA <ExternalLink className="size-3" />
-                      </a>
-                    </div>
-                  ))}
-                </div>
+                <>
+                  <div className="flex flex-col divide-y divide-border/60">
+                    {resultadoAnvisa.resultados.map((r, indice) => {
+                      const grupoAnterior =
+                        indice > 0
+                          ? resultadoAnvisa.resultados[indice - 1].grupoRelevancia
+                          : null;
+                      const mostrarGrupo = grupoAnterior !== r.grupoRelevancia;
+                      return (
+                        <div key={r.registro || r.produto}>
+                          {mostrarGrupo && (
+                            <div className="bg-muted/40 px-3 py-2">
+                              <p className="text-xs font-semibold uppercase tracking-wide">
+                                {r.rotuloRelevancia}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {r.grupoRelevancia ===
+                                "apresentacao-pediatrica-provavel"
+                                  ? "O nome indica forma pediátrica ou líquida oral; a concentração continua precisando ser conferida na bula."
+                                  : "Genéricos e outras marcas desse princípio; o arquivo oficial não informa a apresentação."}
+                              </p>
+                            </div>
+                          )}
+                          <div className="flex flex-col gap-1 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                            <div className="min-w-0">
+                              <p className="break-words font-semibold">{r.produto}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {r.principioAtivo}
+                                {r.classeTerapeutica ? ` · ${r.classeTerapeutica}` : ""}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                Registro {r.registro || "—"}
+                                {r.categoriaRegulatoria ? ` · ${r.categoriaRegulatoria}` : ""}
+                                {r.empresa ? ` · ${r.empresa}` : ""}
+                                {r.vencimento ? ` · vence ${r.vencimento}` : ""}
+                              </p>
+                              <p className="mt-1 text-xs text-muted-foreground">
+                                {r.motivoRelevancia}
+                              </p>
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {r.grupoRelevancia ===
+                                "apresentacao-pediatrica-provavel" ? (
+                                  <Badge className="gap-1">
+                                    <ShieldCheck className="size-3" /> {r.rotuloRelevancia}
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="outline" className="gap-1">
+                                    <TriangleAlert className="size-3" /> {r.rotuloRelevancia}
+                                  </Badge>
+                                )}
+                                {r.noCatalogo ? (
+                                  <Badge variant="secondary" className="gap-1">
+                                    <ShieldCheck className="size-3" /> Princípio no catálogo de referência
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="outline" className="gap-1 border-amber-400 text-amber-700 dark:text-amber-300">
+                                    <TriangleAlert className="size-3" /> Sem posologia pediátrica conferida — não usar para calcular
+                                  </Badge>
+                                )}
+                              </div>
+                            </div>
+                            <a
+                              href={`https://consultas.anvisa.gov.br/#/bulario/q/?nomeProduto=${encodeURIComponent(r.produto)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline"
+                            >
+                              Bula no Bulário ANVISA <ExternalLink className="size-3" />
+                            </a>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {resultadoAnvisa.proximoOffset != null && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => buscarAnvisa(true)}
+                      disabled={buscandoAnvisa || buscandoMaisAnvisa}
+                      className="mx-auto mt-2 w-fit"
+                    >
+                      {buscandoMaisAnvisa
+                        ? "Consultando ANVISA…"
+                        : `Mostrar mais (${resultadoAnvisa.total - resultadoAnvisa.resultados.length} restantes)`}
+                    </Button>
+                  )}
+                </>
               )}
             </div>
           )}

@@ -232,10 +232,10 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
 
-        <Card className="border-amber-900/40 bg-amber-950/30">
+        <Card className="border-amber-300 bg-amber-50 dark:border-amber-900/40 dark:bg-amber-950/30">
           <CardContent className="flex gap-3 p-5">
-            <ShieldAlert className="mt-0.5 size-5 shrink-0 text-amber-300" />
-            <div className="text-sm text-amber-200">
+            <ShieldAlert className="mt-0.5 size-5 shrink-0 text-amber-700 dark:text-amber-300" />
+            <div className="text-sm text-amber-900 dark:text-amber-200">
               <p className="font-semibold">Aviso de segurança</p>
               <p className="mt-1 leading-relaxed">
                 Dados farmacológicos são de referência educacional. Não utilize doses não validadas para

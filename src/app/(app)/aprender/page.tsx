@@ -263,7 +263,7 @@ export default function AprenderPage() {
         <DialogContent className="sm:max-w-lg" showCloseButton={false}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Trophy className="size-6 text-amber-400" />
+              <Trophy className="size-6 text-amber-500 dark:text-amber-400" />
               {concluida?.explicacao ? "Explicação concluída!" : "Lição concluída!"}
             </DialogTitle>
           </DialogHeader>
@@ -315,7 +315,7 @@ export default function AprenderPage() {
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Heart className="size-6 text-rose-400" />
+              <Heart className="size-6 text-rose-500 dark:text-rose-400" />
               Já vai sair?
             </DialogTitle>
           </DialogHeader>
@@ -499,7 +499,7 @@ export default function AprenderPage() {
                   className={`flex min-h-14 items-center justify-between gap-3 rounded-2xl border-2 px-4 py-3 text-left font-medium transition sm:px-5 lg:px-6 lg:py-5 lg:text-lg ${estilo}`}
                 >
                   {opcao}
-                  {verificado !== null && correta && <Check className="size-5 text-emerald-400" />}
+                  {verificado !== null && correta && <Check className="size-5 text-emerald-600 dark:text-emerald-400" />}
                   {verificado !== null && escolhida && !correta && (
                     <X className="size-5 text-destructive" />
                   )}
@@ -514,7 +514,7 @@ export default function AprenderPage() {
             className={`rounded-2xl border p-4 sm:p-5 lg:p-6 ${
               verificado
                 ? "border-emerald-500/40 bg-emerald-500/10"
-                : "border-amber-500/40 bg-amber-500/10"
+                : "border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10"
             }`}
             role="status"
           >
@@ -578,7 +578,7 @@ export default function AprenderPage() {
         <Card className="surface-hover">
           <CardContent className="p-4 text-center sm:p-6 lg:p-8">
             <p className="flex items-center justify-center gap-2 text-2xl font-bold sm:text-3xl lg:text-4xl">
-              <Trophy className="size-5 text-emerald-400" />
+              <Trophy className="size-5 text-emerald-600 dark:text-emerald-400" />
               {carregado ? `${totalConcluidas}/${ETAPAS.length}` : "—"}
             </p>
             <p className="mt-1 text-xs text-muted-foreground sm:text-sm">lições concluídas</p>

@@ -194,10 +194,10 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
           </Button>
           <ThemeToggle />
         </div>
-        <div className={cn("rounded-2xl border border-amber-900/40 bg-amber-950/40 p-2.5", `[@media(max-height:820px)]:p-2`)}>
+        <div className={cn("rounded-2xl border border-amber-300 bg-amber-50 dark:border-amber-900/40 dark:bg-amber-950/40 p-2.5", `[@media(max-height:820px)]:p-2`)}>
           <div className="flex items-start gap-2">
-            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-amber-300" />
-            <p className={cn("text-xs leading-snug text-amber-200", `[@media(max-height:820px)]:text-[11px]`)}>
+            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300" />
+            <p className={cn("text-xs leading-snug text-amber-900 dark:text-amber-200", `[@media(max-height:820px)]:text-[11px]`)}>
               Dados de referência educacional. Valide com fontes oficiais antes de prescrever.
             </p>
           </div>

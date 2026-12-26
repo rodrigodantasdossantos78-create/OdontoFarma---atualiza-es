@@ -679,7 +679,7 @@ export default function CalculadoraPage() {
                   )}
                 </div>
                 {pesoDesatualizado && (
-                  <div className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
+                  <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                     <div className="flex flex-col gap-2">
                       <span>
@@ -801,7 +801,7 @@ export default function CalculadoraPage() {
             {med && (
               <div className="flex flex-col gap-4 rounded-2xl border border-border/70 bg-muted/30 p-4">
                 {topico ? (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-200">
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">
                     Medicamento de uso tópico. Não há cálculo sistêmico aplicável; confirme a posologia na bula.
                   </div>
                 ) : (
@@ -924,17 +924,17 @@ export default function CalculadoraPage() {
                     )}
 
                     {anestesico && (
-                      <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
-                        <p className="font-semibold text-amber-100">Limite para este paciente</p>
+                      <div className="rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10 p-4 text-sm text-amber-900 dark:text-amber-200">
+                        <p className="font-semibold text-amber-900 dark:text-amber-100">Limite para este paciente</p>
                         {limitesVisiveis && limiteAnestesico ? (
                           <div className="mt-2 space-y-1">
-                            <p className="text-xs text-amber-300">Máximo por procedimento:</p>
-                            <p className="tabular-nums font-medium text-amber-100">{fmtNumero(limiteAnestesico.mgMaximo)} mg</p>
-                            <p className="text-xs text-amber-300">({fmtNumero(limiteAnestesico.mlMaximo)} mL)</p>
-                            <p className="text-xs text-amber-200">Cada tubete (1,8 mL) contém {apresentacao ? fmtNumero(apresentacao.concentracaoMgMl * 1.8) : "-"} mg</p>
-                            <p className="text-xs text-amber-100 font-semibold">Tubetes que podem ser aplicados: até {limiteAnestesico.tubetes}</p>
+                            <p className="text-xs text-amber-700 dark:text-amber-300">Máximo por procedimento:</p>
+                            <p className="tabular-nums font-medium text-amber-900 dark:text-amber-100">{fmtNumero(limiteAnestesico.mgMaximo)} mg</p>
+                            <p className="text-xs text-amber-700 dark:text-amber-300">({fmtNumero(limiteAnestesico.mlMaximo)} mL)</p>
+                            <p className="text-xs text-amber-900 dark:text-amber-200">Cada tubete (1,8 mL) contém {apresentacao ? fmtNumero(apresentacao.concentracaoMgMl * 1.8) : "-"} mg</p>
+                            <p className="text-xs text-amber-900 dark:text-amber-100 font-semibold">Tubetes que podem ser aplicados: até {limiteAnestesico.tubetes}</p>
                             {descreverLimiteVasoconstrictor(limiteAnestesico) && (
-                              <p className="text-xs text-amber-200">
+                              <p className="text-xs text-amber-900 dark:text-amber-200">
                                 {descreverLimiteVasoconstrictor(limiteAnestesico)}
                               </p>
                             )}
@@ -943,12 +943,12 @@ export default function CalculadoraPage() {
                                 O procedimento previsto ({fmtNumero(Number(tubetesProcedimento))} tubete(s)) excede o limite.
                               </p>
                             )}
-                            <p className="text-xs text-amber-400/80">Dose máxima por procedimento, não diária</p>
+                            <p className="text-xs text-amber-700 dark:text-amber-400/80">Dose máxima por procedimento, não diária</p>
                           </div>
                         ) : limitesVisiveis && !limiteAnestesico ? (
-                          <p className="mt-1 text-amber-200/80">Informe o peso e a apresentação para ver o volume máximo permitido.</p>
+                          <p className="mt-1 text-amber-800 dark:text-amber-200/80">Informe o peso e a apresentação para ver o volume máximo permitido.</p>
                         ) : (
-                          <p className="mt-1 text-amber-200/80">Defina peso e apresentação acima</p>
+                          <p className="mt-1 text-amber-800 dark:text-amber-200/80">Defina peso e apresentação acima</p>
                         )}
                       </div>
                     )}
@@ -1024,7 +1024,7 @@ export default function CalculadoraPage() {
               </div>
             )}
             {mlPreviaPorDose >= 10 && (
-              <div className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
+              <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                 <span>
                   Volume por dose alto: cerca de {fmtNumero(Math.round(mlPreviaPorDose * 10) / 10)} mL
@@ -1057,8 +1057,8 @@ export default function CalculadoraPage() {
                     {anestesico ? ` · ${tubetesCalculados} tubete(s)` : ""}
                   </p>
                 </div>
-                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
-                  <p className="font-semibold text-amber-100">Conferência profissional obrigatória</p>
+                <div className="rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
+                  <p className="font-semibold text-amber-900 dark:text-amber-100">Conferência profissional obrigatória</p>
                   <p className="mt-1 leading-relaxed">
                     Verifique a condição clínica, a dose acumulada, a formulação e as recomendações da
                     referência antes de administrar. O resultado não é uma autorização automática.
@@ -1181,7 +1181,7 @@ export default function CalculadoraPage() {
                       ))}
                     </div>
                     {textoVasoconstritor ? (
-                      <div className="mt-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
+                      <div className="mt-3 rounded-2xl border border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">
                         <p className="flex items-start gap-2">
                           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                           <span>{textoVasoconstritor}</span>
@@ -1214,10 +1214,10 @@ export default function CalculadoraPage() {
                 )}
 
                 {volumeAlto && (
-                  <div className="mt-4 flex items-start gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
+                  <div className="mt-4 flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                     <span>
-                      <span className="font-semibold text-amber-100">
+                      <span className="font-semibold text-amber-900 dark:text-amber-100">
                         Volume por dose alto: {fmtNumero(resultado.mlPorDose)} mL por administração.
                       </span>{" "}
                       Confira se há uma apresentação mais concentrada
@@ -1289,7 +1289,7 @@ export default function CalculadoraPage() {
                 </div>
 
                 {anestesico && (
-                  <p className="mt-3 text-xs text-amber-300/90">
+                  <p className="mt-3 text-xs text-amber-800 dark:text-amber-300/90">
                     ⚠ Limite por procedimento (não diário). Aspiração obrigatória antes da injeção.
                   </p>
                 )}

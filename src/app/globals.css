@@ -222,3 +222,28 @@
 *::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+/* Toasts por tipo: erro vermelho, sucesso/notificacao azul do
+   OdontoFarma, aviso ambar. Legivel nos temas claro e escuro. */
+[data-sonner-toast][data-type="error"] {
+  background: oklch(0.55 0.22 27) !important;
+  border-color: oklch(0.45 0.2 27) !important;
+  color: #fff !important;
+}
+[data-sonner-toast][data-type="success"],
+[data-sonner-toast][data-type="info"] {
+  background: oklch(0.55 0.16 245) !important;
+  border-color: oklch(0.45 0.15 245) !important;
+  color: #fff !important;
+}
+[data-sonner-toast][data-type="warning"] {
+  background: oklch(0.75 0.15 75) !important;
+  border-color: oklch(0.65 0.14 75) !important;
+  color: oklch(0.25 0.05 75) !important;
+}
+[data-sonner-toast][data-type="error"] [data-icon],
+[data-sonner-toast][data-type="success"] [data-icon],
+[data-sonner-toast][data-type="info"] [data-icon],
+[data-sonner-toast][data-type="warning"] [data-icon] {
+  color: inherit !important;
+}

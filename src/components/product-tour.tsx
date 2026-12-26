@@ -44,7 +44,7 @@ const PASSOS: PassoTour[] = [
   {
     titulo: "Receitas",
     descricao:
-      "Monte receitas simples, magistral, de controle especial ou odontológica e gere o PDF com os dados da sua clínica.",
+      "Monte receitas simples ou odontológicas e gere o PDF com os dados da sua clínica, conferindo dose e alergias.",
     desktop: "nav-receitas",
     mobile: "nav-receitas",
     abrirMenuMovel: true,

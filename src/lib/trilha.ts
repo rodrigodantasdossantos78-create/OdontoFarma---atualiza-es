@@ -122,8 +122,8 @@ export const TRILHA: Unidade[] = [
           {
             titulo: "Erro de dose é um problema antigo e comum",
             paragrafos: [
-              "Estudos clássicos já mostravam, décadas atrás, erros de cálculo em cerca de 1 a cada 12 doses pediátricas calculadas manualmente. Pesquisas mais recentes continuam encontrando o erro de dose como o tipo mais frequente de erro de prescrição em pediatria.",
-              "A boa notícia: ferramentas de apoio ao cálculo reduzem muito esses erros. Em simulações, a taxa de contas erradas caiu de cerca de 31% no cálculo manual para cerca de 4% com calculadora de doses. É exatamente para isso que o OdontoFarma existe — mas a ferramenta só ajuda se os dados de entrada estiverem certos.",
+              "Um estudo clássico de 1979 (Perlstein e colaboradores, em unidade neonatal) encontrou erro de cálculo em cerca de 1 a cada 12 doses calculadas por enfermeiras e 1 a cada 26 calculadas por pediatras. É um contexto específico e antigo, mas mostra que o problema não é novo; revisões recentes continuam apontando o erro de dose entre os mais frequentes em pediatria.",
+              "Apoio digital ajuda: em uma simulação com anestésicos pediátricos (Matava e colaboradores, 2024), as contas incorretas caíram de 30,9% com calculadora comum para 4,2% com aplicativo de dose. São estudos em contextos diferentes, não uma promessa para qualquer situação — e nenhuma ferramenta corrige dado de entrada errado.",
             ],
           },
           {
@@ -228,7 +228,7 @@ export const TRILHA: Unidade[] = [
           {
             titulo: "Passo 4: volume por dose",
             paragrafos: [
-              "Divida a dose em mg pela concentração em mg/mL. O resultado é o volume que vai na seringa dosadora ou na colher-medida.",
+              "Divida a dose em mg pela concentração em mg/mL. O resultado é o volume que vai na seringa dosadora — colher de cozinha não mede dose.",
               "No exemplo: 300 mg ÷ 20 mg/mL = 15 mL por dose. Volume muito alto é um sinal de alerta: confira se existe apresentação mais concentrada, porque 15 mL é difícil de administrar em criança e aumenta a chance de erro em casa.",
             ],
             destaque: "Volume (mL/dose) = dose (mg) ÷ concentração (mg/mL)",
@@ -345,8 +345,8 @@ export const TRILHA: Unidade[] = [
           {
             titulo: "Passo 4: o limite do vasoconstritor",
             paragrafos: [
-              "Quando o anestésico tem vasoconstritor, ele também tem teto. A epinefrina tem limite de 0,2 mg por procedimento. Na diluição 1:100.000 (0,01 mg/mL), cada tubete de 1,8 mL tem 0,018 mg — pelo vasoconstritor caberiam cerca de 11 tubetes.",
-              "Vale sempre o menor dos dois limites: no exemplo dos 30 kg, quem manda é o sal anestésico (3 tubetes), não a epinefrina (11 tubetes). E se usar dois anestésicos no mesmo procedimento, a toxicidade dos sais se soma e precisa ser conferida em conjunto.",
+              "Quando o anestésico tem vasoconstritor, ele também tem teto por procedimento: epinefrina até 0,2 mg em paciente saudável e só 0,04 mg em cardiopata, ASA III–IV ou hipertireoidismo. Na diluição 1:100.000 (0,01 mg/mL), cada tubete de 1,8 mL tem 0,018 mg. Atenção: esse teto não é uma quantidade de tubetes liberada — quem manda é sempre o menor limite, e em criança o sal anestésico quase sempre manda bem antes.",
+              "Vale sempre o menor dos dois limites: no exemplo dos 30 kg, quem manda é o sal anestésico (3 tubetes). Em criança de 8 kg, o limite da lidocaína é 35,2 mg (1,76 mL) — menos de 1 tubete inteiro. E se usar dois anestésicos no mesmo procedimento, a toxicidade dos sais se soma e precisa ser conferida em conjunto.",
             ],
           },
           {
@@ -356,7 +356,7 @@ export const TRILHA: Unidade[] = [
               "Limite do sal: 4,4 mg/kg × 30 kg = 132 mg (abaixo do teto de 300 mg).",
               "Concentração: 2% = 20 mg/mL → volume máximo de 6,6 mL.",
               "Por tubete: 20 mg/mL × 1,8 mL = 36 mg → 132 ÷ 36 = 3,67 → até 3 tubetes.",
-              "Epinefrina: limite de 0,2 mg ≈ 11 tubetes — quem manda é o sal anestésico.",
+              "Epinefrina: teto de 0,2 mg/procedimento (0,04 mg em cardiopata/ASA III–IV) — quem manda é o menor limite, em geral o sal.",
               "Na prática: aspirar antes de injetar, injetar devagar e registrar quantos tubetes foram usados.",
             ],
           },
@@ -381,9 +381,9 @@ export const TRILHA: Unidade[] = [
           esc("u3x1e5", "Um tubete de lidocaína 2% (1,8 mL) contém quantos mg?",
             ["18 mg", "20 mg", "36 mg", "72 mg"], 2,
             "20 mg/mL × 1,8 mL = 36 mg por tubete."),
-          esc("u3x1e6", "Criança de 8 kg: limite de 35,2 mg. Tubetes inteiros de 36 mg?",
-            ["0", "1", "2", "3"], 0,
-            "Um tubete inteiro (36 mg) já passaria de 35,2 mg: atenção redobrada."),
+          esc("u3x1e6", "Criança de 8 kg: limite de lidocaína de 35,2 mg (1,76 mL). O que fazer?",
+            ["Aplicar 1 tubete inteiro (36 mg)", "Usar no máximo 1,76 mL — menos de 1 tubete", "Aplicar 2 tubetes", "Não anestesiar nunca"], 1,
+            "Tubete inteiro passaria do limite: o volume máximo utilizável é 1,76 mL."),
         ],
       },
       {
@@ -395,8 +395,9 @@ export const TRILHA: Unidade[] = [
           esc("u3x2e1", "Qual o limite de epinefrina por procedimento?",
             ["0,02 mg", "0,2 mg", "2 mg", "20 mg"], 1,
             "Epinefrina: máximo de 0,2 mg por procedimento."),
-          num("u3x2e2", "Pelo limite da epinefrina (0,2 mg), quantos tubetes de lidocaína 1:100.000 cabem?",
-            11, "tubetes", "Cada tubete tem 0,018 mg; 0,2 ÷ 0,018 ≈ 11 tubetes."),
+          esc("u3x2e2", "Criança cardiopata, lidocaína com epinefrina 1:100.000 (0,018 mg/tubete). Teto de epinefrina e tubetes por ele?",
+            ["0,2 mg — cerca de 11 tubetes", "0,04 mg — no máximo 2 tubetes", "0,04 mg/kg — depende só do peso", "Sem teto em criança"], 1,
+            "Em cardiopata/ASA III–IV o teto é 0,04 mg por procedimento: 0,04 ÷ 0,018 = 2,2 → no máximo 2 tubetes, e ainda vale o limite do sal."),
           vf("u3x2e3", "Vale o menor limite entre o sal anestésico e o vasoconstritor.", true,
             "Quem manda é o limite mais restritivo dos dois."),
           esc("u3x2e4", "Articaína: máximo de 7 mg/kg. Criança de 20 kg, limite?",
@@ -471,7 +472,7 @@ export const TRILHA: Unidade[] = [
               "DURANTE: dose/tubetes reconferidos, aspirar, injetar devagar e observar a criança.",
               "DEPOIS: registrar tudo, orientar o responsável, sinais de alerta e retorno marcado.",
             ],
-            destaque: "Conta certa + checklist completo = criança segura.",
+            destaque: "Conta certa + checklist completo reduzem o risco — a conferência clínica continua obrigatória.",
           },
         ],
       },
@@ -544,7 +545,7 @@ export const FRASES_COMEMORACAO: string[] = [
   "Arrasou! Cada exercício desses vira confiança na clínica.",
   "Concluída com estilo! O próximo paciente nem sabe a sorte que tem.",
   "Você está voando! Continue assim e ninguém te segura.",
-  "Isso aí! Dose certa, criança segura, profissional tranquilo.",
+  "Isso aí! Conta conferida, risco menor, profissional tranquilo.",
   "Parabéns! Você acabou de subir de nível no cálculo pediátrico.",
   "Lição feita! Seu cérebro acabou de ganhar um atalho novo.",
   "Impressionante! A calculadora até ficou com ciúmes.",
@@ -569,7 +570,7 @@ export const FRASES_SAIR: string[] = [
   "Você já passou da parte difícil. O final é a parte boa!",
   "Sair agora? Logo você, que estava indo tão bem?",
   "Pensa no confete te esperando no final da lição. Fica!",
-  "Cada lição concluída é uma criança mais segura. Continua!",
+  "Cada lição concluída deixa a próxima conta mais bem conferida. Continua!",
 ];
 
 /** Sorteia uma frase evitando repetir a última exibida. */

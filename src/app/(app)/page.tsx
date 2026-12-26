@@ -41,7 +41,7 @@ export default function DashboardPage() {
     const nomesCalculo = new Set(calculos.map((c) => c.crianca.nome.trim().toLowerCase()).filter(Boolean));
     return {
       calculos: calculos.length,
-      pacientes: nomesCalculo.size,
+      nomesNosCalculos: nomesCalculo.size,
       medicamentos: medicamentos.length,
     };
   }, [calculos]);
@@ -68,7 +68,7 @@ export default function DashboardPage() {
             <p className="text-sm font-medium text-primary-foreground/75">OdontoFarma</p>
             <h2 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">Painel clínico</h2>
             <p className="mt-2 max-w-xl text-sm leading-relaxed text-primary-foreground/80 sm:text-base">
-              Cálculos, pacientes e atalhos para uma rotina odontopediátrica mais segura.
+              Cálculos e atalhos de apoio à conferência de doses em odontopediatria. Ferramenta educacional: a decisão clínica continua sendo do profissional.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -176,11 +176,11 @@ export default function DashboardPage() {
 
         <Card className="surface-hover">
           <CardHeader>
-            <CardTitle>Medicamentos mais consultados</CardTitle>
+            <CardTitle>Medicamentos mais calculados</CardTitle>
           </CardHeader>
           <CardContent aria-busy={carregando}>
             {carregando ? (
-              <ul className="flex flex-col gap-3" aria-label="Carregando medicamentos mais consultados">
+              <ul className="flex flex-col gap-3" aria-label="Carregando medicamentos mais calculados">
                 {[0, 1, 2].map((i) => (
                   <li key={i} className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -251,8 +251,7 @@ export default function DashboardPage() {
             <div className="text-sm text-amber-900 dark:text-amber-200">
               <p className="font-semibold">Aviso de segurança</p>
               <p className="mt-1 leading-relaxed">
-                Dados farmacológicos são de referência educacional. Não utilize doses não validadas para
-                prescrições reais.
+                Dados de referência educacional, com fonte citada em cada medicamento. Confira dose, alergias e posologia na bula antes de prescrever.
               </p>
             </div>
           </CardContent>

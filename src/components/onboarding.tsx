@@ -66,7 +66,7 @@ const passos: PassoOnboarding[] = [
   {
     titulo: "Receitas com a sua clínica",
     descricao:
-      "Monte receitas simples, magistral, de controle especial ou odontológica com um ou vários medicamentos.",
+      "Monte receitas simples ou odontológicas com um ou vários medicamentos, conferindo dose e alergias.",
     icone: FileText,
     destaques: [
       "Escolha o modelo e revise os medicamentos antes de imprimir.",

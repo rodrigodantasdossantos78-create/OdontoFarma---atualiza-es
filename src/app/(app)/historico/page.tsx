@@ -152,7 +152,7 @@ export default function HistoricoPage() {
                     <div className="min-w-0">
                       <p className="truncate font-semibold">{h.crianca.nome || "Paciente"}</p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {nomeMed} · {fmtNumero(h.resultado.mgPorDose)} mg/dose · {fmtNumero(h.resultado.mlPorDose)} mL/dose · {h.criadoEm}
+                        {nomeMed} · {fmtNumero(h.resultado.mgPorDose)} mg/dose{h.resultado.comprimidosPorDose ? ` · ${fmtNumero(h.resultado.comprimidosPorDose)} comp/dose` : ` · ${fmtNumero(h.resultado.mlPorDose)} mL/dose`} · {h.criadoEm}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -174,7 +174,16 @@ export default function HistoricoPage() {
                             <Detail label="Frequência" value={`${h.dosesPorDia}x/dia`} />
                             <Detail label="Duração" value={`${h.duracaoDias} dia(s)`} />
                             <Detail label="mg/dose" value={`${fmtNumero(h.resultado.mgPorDose)} mg`} />
-                            <Detail label="mL/dose" value={`${fmtNumero(h.resultado.mlPorDose)} mL`} />
+                            {h.resultado.comprimidosPorDose ? (
+                              <Detail label="Comprimidos/dose" value={`${fmtNumero(h.resultado.comprimidosPorDose)}`} />
+                            ) : (
+                              <Detail label="mL/dose" value={`${fmtNumero(h.resultado.mlPorDose)} mL`} />
+                            )}
+                            {h.resultado.esquema && (
+                              <div className="sm:col-span-2">
+                                <Detail label="Esquema" value={h.resultado.esquema.map((e) => `${e.rotulo}: ${fmtNumero(e.mg)} mg (${fmtNumero(e.ml)} mL)`).join("; ")} />
+                              </div>
+                            )}
                             <Detail label="Total" value={`${fmtNumero(h.resultado.mgTotal)} mg / ${fmtNumero(h.resultado.mlTotal)} mL`} />
                             {descreverLimiteVasoconstrictor(h.resultado.limiteAnestesico) && (
                               <div className="sm:col-span-2">

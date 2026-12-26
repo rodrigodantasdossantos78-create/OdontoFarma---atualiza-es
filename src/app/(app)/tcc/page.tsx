@@ -26,7 +26,7 @@ export default function TccPage() {
           TCC
         </h1>
         <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground">
-          Trabalho de Conclusão de Curso de Rodrigo Dantas dos Santos Junior — {TITULO_TCC}.
+          Trabalho de Conclusão de Curso de Ana Caroline Triana Salermo, Cauã Vasconcelos Nascimento e Rodrigo Dantas dos Santos Junior, orientado por Me. Ricardo Cardoso — {TITULO_TCC}.
         </p>
       </header>
 

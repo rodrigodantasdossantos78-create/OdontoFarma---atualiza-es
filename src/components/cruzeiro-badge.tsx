@@ -10,7 +10,7 @@ import { usePathname } from "next/navigation";
  */
 export function CruzeiroBadge() {
   const pathname = usePathname();
-  if (pathname?.startsWith("/calculadora") || pathname?.startsWith("/aprender")) {
+  if (pathname?.startsWith("/calculadora") || pathname?.startsWith("/aprender") || pathname?.startsWith("/receitas")) {
     return null;
   }
   return (

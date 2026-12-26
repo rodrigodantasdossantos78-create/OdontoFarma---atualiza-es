@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import jsPDF from "jspdf";
 import { loadPerfil, loadCalculos, PERFIL_VAZIO } from "@/lib/storage";
@@ -21,6 +20,11 @@ import {
   Trash2,
   UserRound,
   Stethoscope,
+  ChevronLeft,
+  ChevronRight,
+  Pill,
+  ClipboardList,
+  Check,
 } from "lucide-react";
 
 type ItemReceita = {
@@ -93,6 +97,8 @@ export default function ReceitasPage() {
   const [observacoesGerais, setObservacoesGerais] = useState("");
   const [modelo, setModelo] = useState("livre");
   const [tipoReceita, setTipoReceita] = useState("simples");
+  const [pacienteNome, setPacienteNome] = useState("");
+  const [etapa, setEtapa] = useState(0);
 
   const texto = useMemo(() => {
     const lista = itens
@@ -113,6 +119,7 @@ export default function ReceitasPage() {
     return (
       `RECEITA ODONTOLÓGICA\n` +
       `Tipo: ${tiposReceita.find((t) => t.id === tipoReceita)?.nome ?? "Receita simples"}\n\n` +
+      `Paciente: ${pacienteNome || "________________"}\n` +
       `Profissional: ${perfil.nome || "________________"}${perfil.cro ? ` - CRO ${perfil.cro}${perfil.uf ? `/${perfil.uf}` : ""}` : ""}\n` +
       `Especialidade: ${perfil.especialidade || "Odontologia"}\n` +
       `Clínica: ${perfil.clinica || "—"}\n\n` +
@@ -121,7 +128,7 @@ export default function ReceitasPage() {
       `Data: ____/____/______\n` +
       `Assinatura: ____________________________\n`
     );
-  }, [perfil, itens, observacoesGerais, tipoReceita]);
+  }, [perfil, itens, observacoesGerais, tipoReceita, pacienteNome]);
 
   function copiar() {
     navigator.clipboard.writeText(texto).then(() => toast.success("Texto copiado."));
@@ -195,6 +202,11 @@ export default function ReceitasPage() {
     doc.text(`Tipo: ${tiposReceita.find((t) => t.id === tipoReceita)?.nome ?? "Receita simples"}`, margem + 80, y);
     y += 7;
 
+    if (pacienteNome) {
+      doc.setFontSize(10);
+      doc.text(`Paciente: ${pacienteNome}`, margem, y);
+      y += 5;
+    }
     // Data
     doc.setFontSize(10);
     doc.text(`Data: ${new Date().toLocaleDateString("pt-BR")}`, margem, y);
@@ -282,227 +294,233 @@ export default function ReceitasPage() {
     setItens((prev) => prev.filter((item) => item.id !== id));
   }
 
+  const passos = [
+    { titulo: "Modelo", pergunta: "Qual o modelo da receita?", ajuda: "Escolha o tipo e um modelo pronto de orientações." },
+    { titulo: "Paciente", pergunta: "Para quem é a receita?", ajuda: "Nome do paciente e dados do profissional." },
+    { titulo: "Medicamentos", pergunta: "Quais medicamentos?", ajuda: "Toque em um cartão do catálogo ou escreva o nome." },
+    { titulo: "Posologia", pergunta: "Como deve tomar?", ajuda: "Dose, via, intervalo, duração e orientações." },
+    { titulo: "Revisão", pergunta: "Confira a receita", ajuda: "Revise e copie, imprima ou gere o PDF." },
+  ];
+  const passo = passos[etapa];
+  const cartaoOpcao = (ativo: boolean) =>
+    `relative flex min-h-20 flex-col items-start gap-1 rounded-2xl border-2 p-4 text-left transition-all lg:p-5 ${
+      ativo ? "border-primary bg-primary/10 ring-2 ring-primary/30" : "border-border bg-card hover:border-primary/50"
+    }`;
+
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Gerador de receitas</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Monte receitas com um ou vários medicamentos, reutilizando perfil e último cálculo.
-          </p>
+    <div className="-my-4 grid h-[calc(100%+2rem)] min-h-0 w-full grid-rows-[auto_minmax(0,1fr)_auto] gap-4 py-4 sm:gap-5">
+      {/* Cabeçalho: progresso das etapas */}
+      <div className="flex shrink-0 flex-col gap-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Receitas · Etapa {etapa + 1} de {passos.length} · {passo.titulo}
+        </p>
+        <div className="flex gap-1.5" role="progressbar" aria-label="Progresso da receita" aria-valuemin={1} aria-valuemax={passos.length} aria-valuenow={etapa + 1}>
+          {passos.map((p, i) => (
+            <span key={p.titulo} className={`h-2.5 flex-1 rounded-full transition-all duration-500 ${i <= etapa ? "bg-primary" : "bg-muted"}`} />
+          ))}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={copiar} variant="outline">
-            <Copy data-icon="inline-start" />
-            Copiar
-          </Button>
-          <Button onClick={imprimir}>
-            <Printer data-icon="inline-start" />
-            Imprimir
-          </Button>
-          <Button variant="secondary" onClick={gerarPdf}>
-            <FileDown data-icon="inline-start" />
-            PDF
-          </Button>
+        <div className="hidden justify-between text-xs text-muted-foreground sm:flex">
+          {passos.map((p, i) => (
+            <span key={p.titulo} className={i === etapa ? "font-bold text-primary" : i < etapa ? "font-medium text-foreground" : ""}>
+              {i < etapa ? "✓ " : ""}{p.titulo}
+            </span>
+          ))}
         </div>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[1fr_0.9fr]">
-        <div className="flex flex-col gap-6">
-          <Card className="surface-hover">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <span className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <UserRound className="size-4" />
-                </span>
-                Profissional
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              <div className="flex flex-col gap-2">
-                <Label>Tipo de receita</Label>
-                <Select value={tipoReceita} onValueChange={(v) => v && setTipoReceita(v)}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione o tipo" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {tiposReceita.map((t) => (
-                      <SelectItem key={t.id} value={t.id}>
-                        {t.nome}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label>Modelo de receita</Label>
-                <Select value={modelo} onValueChange={(v) => v && aplicarModelo(v)}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione um modelo" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {modelosReceita.map((m) => (
-                      <SelectItem key={m.id} value={m.id}>
-                        {m.nome}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="rounded-2xl border border-border/70 bg-muted/30 p-4 text-sm">
-                <p className="flex items-center gap-2 font-semibold">
-                  <Stethoscope className="size-4 text-primary" />
-                  Profissional
-                </p>
-                <p className="mt-1 text-muted-foreground">
-                  {perfil.nome || "Não informado"} {perfil.cro ? `· CRO ${perfil.cro}${perfil.uf ? `/${perfil.uf}` : ""}` : ""}
-                  {perfil.especialidade ? ` · ${perfil.especialidade}` : ""}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
+      {/* Centro: conteúdo centralizado, só esta área rola */}
+      <div key={etapa} className="min-h-0 overflow-y-auto overscroll-contain">
+        <div className="animate-fade-in mx-auto flex min-h-full w-full max-w-6xl flex-col justify-center gap-4 py-2 sm:py-3">
+          <div>
+            <h2 className="text-xl font-bold tracking-tight sm:text-2xl lg:text-3xl">{passo.pergunta}</h2>
+            <p className="mt-1 text-muted-foreground lg:text-lg">{passo.ajuda}</p>
+          </div>
 
-          {itens.map((item, index) => (
-            <Card key={item.id} className="surface-hover">
-              <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle className="flex items-center gap-2">
-                  <span className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                    <FileText className="size-4" />
-                  </span>
-                  Medicamento {index + 1}
-                </CardTitle>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => removerMedicamento(item.id)}
-                  disabled={itens.length === 1}
-                  aria-label="Remover medicamento"
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="flex flex-col gap-2 sm:col-span-2">
-                    <Label>Medicamento</Label>
-                    <Select
-                      value={item.medicamentoId || "custom"}
-                      onValueChange={(value) => {
-                        if (!value) return;
-                        if (value === "custom") {
-                          atualizarItem(item.id, "medicamentoId", "");
-                          return;
-                        }
-                        const med = medicamentos.find((m) => m.id === value);
-                        if (!med) return;
-                        atualizarItem(item.id, "medicamentoId", med.id);
-                        atualizarItem(item.id, "medicamento", med.nome);
-                        const ap = med.apresentacoes[0];
-                        if (ap && !item.concentracao) {
-                          atualizarItem(item.id, "concentracao", ap.observacao ?? ap.unidade ?? "");
-                        }
-                      }}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione um medicamento" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {medicamentos.map((m) => (
-                          <SelectItem key={m.id} value={m.id}>
-                            {m.nome}
-                          </SelectItem>
-                        ))}
-                        <SelectItem value="custom">Personalizado</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <Input
-                      value={item.medicamento}
-                      onChange={(e) => atualizarItem(item.id, "medicamento", e.target.value)}
-                      placeholder="Nome do medicamento (pode editar)"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label>Concentração</Label>
-                    <Input
-                      value={item.concentracao}
-                      onChange={(e) => atualizarItem(item.id, "concentracao", e.target.value)}
-                      placeholder="Ex.: 160 mg/5 mL"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label>Dose</Label>
-                    <Input
-                      value={item.dose}
-                      onChange={(e) => atualizarItem(item.id, "dose", e.target.value)}
-                      placeholder="Ex.: 150 mg"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label>Via</Label>
-                    <Input
-                      value={item.via}
-                      onChange={(e) => atualizarItem(item.id, "via", e.target.value)}
-                      placeholder="Oral"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label>Intervalo</Label>
-                    <Input
-                      value={item.intervalo}
-                      onChange={(e) => atualizarItem(item.id, "intervalo", e.target.value)}
-                      placeholder="Ex.: a cada 8h"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2 sm:col-span-2">
-                    <Label>Duração</Label>
-                    <Input
-                      value={item.duracao}
-                      onChange={(e) => atualizarItem(item.id, "duracao", e.target.value)}
-                      placeholder="Ex.: 5 dias"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2 sm:col-span-2">
-                    <Label>Observações do medicamento</Label>
-                    <Textarea
-                      value={item.observacoes}
-                      onChange={(e) => atualizarItem(item.id, "observacoes", e.target.value)}
-                      className="min-h-20"
-                      placeholder="Ex.: após as refeições"
-                    />
-                  </div>
+          {etapa === 0 && (
+            <div className="flex flex-col gap-5">
+              <div>
+                <p className="mb-2 font-semibold">Tipo de receita</p>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {tiposReceita.map((t) => (
+                    <button key={t.id} type="button" onClick={() => setTipoReceita(t.id)} className={cartaoOpcao(tipoReceita === t.id)} aria-pressed={tipoReceita === t.id}>
+                      <FileText className="size-5 text-primary" />
+                      <span className="font-semibold">{t.nome}</span>
+                      {tipoReceita === t.id && <Check className="absolute right-3 top-3 size-5 text-primary" />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className="mb-2 font-semibold">Modelo de orientações</p>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {modelosReceita.map((m) => (
+                    <button key={m.id} type="button" onClick={() => aplicarModelo(m.id)} className={cartaoOpcao(modelo === m.id)} aria-pressed={modelo === m.id}>
+                      <ClipboardList className="size-5 text-primary" />
+                      <span className="font-semibold">{m.nome}</span>
+                      {m.observacoes && <span className="text-sm text-muted-foreground">{m.observacoes}</span>}
+                      {modelo === m.id && <Check className="absolute right-3 top-3 size-5 text-primary" />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {etapa === 1 && (
+            <Card>
+              <CardContent className="flex flex-col gap-4 p-4 sm:p-5 lg:p-6 [&_input]:h-12 [&_input]:rounded-xl [&_input]:text-base [&_label]:text-base">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="paciente-nome">Nome do paciente</Label>
+                  <Input id="paciente-nome" value={pacienteNome} onChange={(e) => setPacienteNome(e.target.value)} placeholder="Nome do paciente" />
+                </div>
+                <div className="rounded-2xl border border-border/70 bg-muted/30 p-4 text-sm">
+                  <p className="flex items-center gap-2 font-semibold">
+                    <Stethoscope className="size-4 text-primary" /> Profissional
+                  </p>
+                  <p className="mt-1 text-muted-foreground">
+                    {perfil.nome || "Não informado"} {perfil.cro ? `· CRO ${perfil.cro}${perfil.uf ? `/${perfil.uf}` : ""}` : ""}
+                    {perfil.especialidade ? ` · ${perfil.especialidade}` : ""}
+                    {perfil.clinica ? ` · ${perfil.clinica}` : ""}
+                  </p>
+                  <p className="mt-1 flex items-center gap-2 text-muted-foreground">
+                    <UserRound className="size-4" /> Os dados do profissional vêm do seu perfil.
+                  </p>
                 </div>
               </CardContent>
             </Card>
-          ))}
+          )}
 
-          <Button variant="outline" onClick={adicionarMedicamento} className="self-start">
-            <Plus data-icon="inline-start" />
-            Adicionar medicamento
-          </Button>
+          {etapa === 2 && (
+            <div className="flex flex-col gap-4">
+              {itens.map((item, index) => (
+                <Card key={item.id}>
+                  <CardHeader className="flex flex-row items-center justify-between pb-2">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <Pill className="size-4 text-primary" /> Medicamento {index + 1}
+                    </CardTitle>
+                    <Button variant="ghost" size="icon" onClick={() => removerMedicamento(item.id)} disabled={itens.length === 1} aria-label="Remover medicamento">
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </CardHeader>
+                  <CardContent className="flex flex-col gap-4 p-4 pt-0 sm:p-5 sm:pt-0">
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                      {medicamentos.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          aria-pressed={item.medicamentoId === m.id}
+                          onClick={() => {
+                            atualizarItem(item.id, "medicamentoId", m.id);
+                            atualizarItem(item.id, "medicamento", m.nome);
+                            const ap = m.apresentacoes[0];
+                            if (ap && !item.concentracao) atualizarItem(item.id, "concentracao", ap.observacao ?? ap.unidade ?? "");
+                          }}
+                          className={`relative flex min-h-14 items-center gap-2 rounded-2xl border-2 px-4 py-3 text-left font-medium transition-all ${item.medicamentoId === m.id ? "border-primary bg-primary/10 ring-2 ring-primary/30" : "border-border bg-card hover:border-primary/50"}`}
+                        >
+                          <span className="min-w-0 flex-1">{m.nome}</span>
+                          {item.medicamentoId === m.id && <Check className="size-5 shrink-0 text-primary" />}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="flex flex-col gap-2">
+                        <Label>Nome do medicamento (pode editar)</Label>
+                        <Input value={item.medicamento} onChange={(e) => atualizarItem(item.id, "medicamento", e.target.value)} placeholder="Nome do medicamento" className="h-12 rounded-xl text-base" />
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        <Label>Concentração</Label>
+                        <Input value={item.concentracao} onChange={(e) => atualizarItem(item.id, "concentracao", e.target.value)} placeholder="Ex.: 160 mg/5 mL" className="h-12 rounded-xl text-base" />
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+              <Button variant="outline" onClick={adicionarMedicamento} className="h-12 self-start rounded-2xl px-5 text-base font-semibold">
+                <Plus data-icon="inline-start" /> Adicionar medicamento
+              </Button>
+            </div>
+          )}
 
-          <Card className="surface-hover">
-            <CardHeader>
-              <CardTitle>Observações gerais</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Textarea
-                value={observacoesGerais}
-                onChange={(e) => setObservacoesGerais(e.target.value)}
-                className="min-h-24"
-                placeholder="Instruções adicionais para o paciente ou responsável..."
-              />
-            </CardContent>
-          </Card>
+          {etapa === 3 && (
+            <div className="flex flex-col gap-4">
+              {itens.map((item, index) => (
+                <Card key={item.id}>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-base">{index + 1}. {item.medicamento || "Medicamento não informado"}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="grid gap-4 p-4 pt-0 sm:grid-cols-2 sm:p-5 sm:pt-0 [&_input]:h-12 [&_input]:rounded-xl [&_input]:text-base [&_label]:text-base">
+                    <div className="flex flex-col gap-2">
+                      <Label>Dose</Label>
+                      <Input value={item.dose} onChange={(e) => atualizarItem(item.id, "dose", e.target.value)} placeholder="Ex.: 150 mg" />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <Label>Via</Label>
+                      <Input value={item.via} onChange={(e) => atualizarItem(item.id, "via", e.target.value)} placeholder="Oral" />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <Label>Intervalo</Label>
+                      <Input value={item.intervalo} onChange={(e) => atualizarItem(item.id, "intervalo", e.target.value)} placeholder="Ex.: a cada 8h" />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <Label>Duração</Label>
+                      <Input value={item.duracao} onChange={(e) => atualizarItem(item.id, "duracao", e.target.value)} placeholder="Ex.: 5 dias" />
+                    </div>
+                    <div className="flex flex-col gap-2 sm:col-span-2">
+                      <Label>Observações do medicamento</Label>
+                      <Textarea value={item.observacoes} onChange={(e) => atualizarItem(item.id, "observacoes", e.target.value)} className="min-h-16" placeholder="Ex.: após as refeições" />
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+              <Card>
+                <CardHeader className="pb-2"><CardTitle className="text-base">Observações gerais</CardTitle></CardHeader>
+                <CardContent className="p-4 pt-0 sm:p-5 sm:pt-0">
+                  <Textarea value={observacoesGerais} onChange={(e) => setObservacoesGerais(e.target.value)} className="min-h-20" placeholder="Instruções adicionais para o paciente ou responsável..." />
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
+          {etapa === 4 && (
+            <Card>
+              <CardHeader className="pb-2"><CardTitle className="text-base">Pré-visualização</CardTitle></CardHeader>
+              <CardContent className="p-4 pt-0 sm:p-5 sm:pt-0">
+                <pre className="whitespace-pre-wrap rounded-2xl bg-muted/40 p-5 text-sm leading-relaxed">{texto}</pre>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button onClick={copiar} variant="outline" className="h-12 rounded-2xl px-5 text-base font-semibold">
+                    <Copy data-icon="inline-start" /> Copiar
+                  </Button>
+                  <Button onClick={imprimir} className="h-12 rounded-2xl px-5 text-base font-semibold">
+                    <Printer data-icon="inline-start" /> Imprimir
+                  </Button>
+                  <Button variant="secondary" onClick={gerarPdf} className="h-12 rounded-2xl px-5 text-base font-semibold">
+                    <FileDown data-icon="inline-start" /> PDF
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </div>
+      </div>
 
-        <Card className="surface-hover">
-          <CardHeader>
-            <CardTitle>Pré-visualização</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <pre className="min-h-80 whitespace-pre-wrap rounded-2xl bg-muted/40 p-5 text-sm leading-relaxed">{texto}</pre>
-          </CardContent>
-        </Card>
+      {/* Barra fixa embaixo: sempre no mesmo lugar, em todas as etapas */}
+      <div className="flex shrink-0 items-center gap-3 rounded-3xl border border-border bg-card/95 p-3 shadow-xl backdrop-blur">
+        {etapa > 0 ? (
+          <Button variant="outline" onClick={() => setEtapa(etapa - 1)} className="h-14 shrink-0 rounded-2xl px-5 text-base font-semibold sm:px-7">
+            <ChevronLeft data-icon="inline-start" /> Voltar
+          </Button>
+        ) : (
+          <span className="hidden sm:block" />
+        )}
+        {etapa < passos.length - 1 ? (
+          <Button onClick={() => setEtapa(etapa + 1)} className="ml-auto h-14 flex-1 rounded-2xl text-base font-bold sm:max-w-xs">
+            Continuar <ChevronRight data-icon="inline-end" />
+          </Button>
+        ) : (
+          <Button onClick={gerarPdf} className="ml-auto h-14 flex-1 rounded-2xl text-base font-bold sm:max-w-xs">
+            <FileDown data-icon="inline-start" /> Gerar PDF
+          </Button>
+        )}
       </div>
     </div>
   );

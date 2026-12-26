@@ -5,6 +5,8 @@ import {
   calcularLimiteAnestesico,
   descreverLimiteVasoconstrictor,
   fmtNumero,
+  pesagemDesatualizada,
+  validarDataPesagem,
   validarParametros,
 } from "../calculos";
 
@@ -138,5 +140,30 @@ describe("ibuprofeno 10 mg/kg 30 kg", () => {
     expect(r.mgPorDose).toBe(300);
     expect(r.mlPorDose).toBe(15);
     expect(r.limiteAnestesico).toBeUndefined();
+  });
+});
+
+describe("data da última pesagem (obrigatória)", () => {
+  const hoje = new Date("2026-12-26T12:00:00");
+
+  it("sem data, bloqueia com mensagem clara", () => {
+    expect(validarDataPesagem("", hoje)).toBe(
+      "Informe a data da última pesagem para continuar."
+    );
+  });
+
+  it("data de hoje e data passada são aceitas", () => {
+    expect(validarDataPesagem("2026-12-26", hoje)).toBeNull();
+    expect(validarDataPesagem("2026-12-20", hoje)).toBeNull();
+  });
+
+  it("data futura é recusada", () => {
+    expect(validarDataPesagem("2026-12-27", hoje)).toContain("futura");
+  });
+
+  it("alerta de pesagem antiga continua valendo (>90 dias)", () => {
+    expect(pesagemDesatualizada("2026-09-01", hoje)).toBe(true);
+    expect(pesagemDesatualizada("2026-12-20", hoje)).toBe(false);
+    expect(pesagemDesatualizada("", hoje)).toBe(false);
   });
 });

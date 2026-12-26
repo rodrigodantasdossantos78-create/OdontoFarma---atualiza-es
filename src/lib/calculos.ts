@@ -24,6 +24,31 @@ export function fmtNumero(n: number): string {
   return Number.isFinite(n) ? fmtPtBr.format(n) : "—";
 }
 
+/**
+ * Data da última pesagem é obrigatória na etapa Segurança da calculadora:
+ * sem ela não avança para o cálculo. Retorna a mensagem de erro ou null
+ * quando a data está informada e válida (não futura).
+ */
+export function validarDataPesagem(dataPesagem: string, hoje?: Date): string | null {
+  if (!dataPesagem) return "Informe a data da última pesagem para continuar.";
+  const data = new Date(`${dataPesagem}T00:00:00`);
+  if (Number.isNaN(data.getTime())) return "Informe uma data de pesagem válida para continuar.";
+  const fimDeHoje = new Date(hoje ?? Date.now());
+  fimDeHoje.setHours(23, 59, 59, 999);
+  if (data.getTime() > fimDeHoje.getTime()) {
+    return "A data da última pesagem não pode ser uma data futura.";
+  }
+  return null;
+}
+
+/** Pesagem com mais de 90 dias: exige confirmação do peso atual. */
+export function pesagemDesatualizada(dataPesagem: string, hoje?: Date): boolean {
+  if (!dataPesagem) return false;
+  const data = new Date(`${dataPesagem}T00:00:00`);
+  if (Number.isNaN(data.getTime())) return false;
+  return (hoje?.getTime() ?? Date.now()) - data.getTime() > 90 * 24 * 60 * 60 * 1000;
+}
+
 export function validarParametros(p: ParametrosCalculo): string[] {
   const erros: string[] = [];
   if (!p.medicamento) erros.push("Medicamento é obrigatório.");

@@ -7,6 +7,8 @@ import {
   calcularLimiteAnestesico,
   descreverLimiteVasoconstrictor,
   fmtNumero,
+  pesagemDesatualizada,
+  validarDataPesagem,
 } from "@/lib/calculos";
 import type { LimiteAnestesico } from "@/lib/calculos";
 import type { Apresentacao, Medicamento, ResultadoCalculo } from "@/lib/types";
@@ -82,6 +84,12 @@ export default function CalculadoraPage() {
   const [condicoes, setCondicoes] = useState("");
   const [medicamentosUso, setMedicamentosUso] = useState("");
   const [dataPesagem, setDataPesagem] = useState("");
+  const [erroPesagem, setErroPesagem] = useState<string | null>(null);
+  // "Hoje" só no cliente (evita valor instável no prerender do Next).
+  const [maxDataPesagem, setMaxDataPesagem] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    setMaxDataPesagem(new Date().toLocaleDateString("en-CA"));
+  }, []);
   const [pesoConfirmado, setPesoConfirmado] = useState(false);
   const [riscoConfirmado, setRiscoConfirmado] = useState(false);
 
@@ -153,12 +161,7 @@ export default function CalculadoraPage() {
       ? (doseNumero * pesoNumero) / apresentacao.concentracaoMgMl
       : 0;
 
-  const pesoDesatualizado = useMemo(() => {
-    if (!dataPesagem) return false;
-    const data = new Date(dataPesagem);
-    if (Number.isNaN(data.getTime())) return false;
-    return Date.now() - data.getTime() > 90 * 24 * 60 * 60 * 1000;
-  }, [dataPesagem]);
+  const pesoDesatualizado = useMemo(() => pesagemDesatualizada(dataPesagem), [dataPesagem]);
   const pesoBloqueado = pesoDesatualizado && !pesoConfirmado;
 
   const alergiaCritica = useMemo(() => {
@@ -336,6 +339,7 @@ export default function CalculadoraPage() {
     setCondicoes("");
     setMedicamentosUso("");
     setDataPesagem("");
+    setErroPesagem(null);
     setPesoConfirmado(false);
     setRiscoConfirmado(false);
     setEtapa(0);
@@ -346,6 +350,14 @@ export default function CalculadoraPage() {
   function handleCalcular() {
     setErros([]);
     setResultado(null);
+    const erroDataPesagem = validarDataPesagem(dataPesagem);
+    if (erroDataPesagem) {
+      setErroPesagem(erroDataPesagem);
+      setErros([erroDataPesagem]);
+      toast.error(erroDataPesagem);
+      setEtapa(1);
+      return;
+    }
     if (pesoBloqueado) {
       setErros(["Confirme o peso atual antes de calcular."]);
       toast.error("Peso desatualizado: confirme o peso atual.");
@@ -634,16 +646,37 @@ export default function CalculadoraPage() {
             {etapa === 1 && (
               <div className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="dataPesagem">Data da última pesagem</Label>
+                  <Label htmlFor="dataPesagem">
+                    Data da última pesagem{" "}
+                    <span className="text-destructive" aria-hidden="true">
+                      *
+                    </span>
+                  </Label>
                   <Input
                     id="dataPesagem"
                     type="date"
+                    required
+                    aria-required="true"
+                    aria-invalid={!!erroPesagem}
+                    aria-describedby={erroPesagem ? "dataPesagem-erro" : undefined}
+                    max={maxDataPesagem}
                     value={dataPesagem}
                     onChange={(e) => {
                       setDataPesagem(e.target.value);
+                      setErroPesagem(null);
                       setPesoConfirmado(false);
                     }}
                   />
+                  {erroPesagem ? (
+                    <p id="dataPesagem-erro" className="text-xs font-medium text-destructive">
+                      {erroPesagem}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Campo obrigatório: a dose é calculada pelo peso, então é preciso saber de
+                      quando ele é.
+                    </p>
+                  )}
                 </div>
                 {pesoDesatualizado && (
                   <div className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
@@ -1062,7 +1095,20 @@ export default function CalculadoraPage() {
                 </Button>
               )}
               {etapa === 1 && (
-                <Button className="ml-auto" onClick={() => setEtapa(2)}>
+                <Button
+                  className="ml-auto"
+                  onClick={() => {
+                    const erro = validarDataPesagem(dataPesagem);
+                    if (erro) {
+                      setErroPesagem(erro);
+                      toast.error(erro);
+                      document.getElementById("dataPesagem")?.focus();
+                      return;
+                    }
+                    setErroPesagem(null);
+                    setEtapa(2);
+                  }}
+                >
                   Próximo
                   <ChevronRight data-icon="inline-end" />
                 </Button>

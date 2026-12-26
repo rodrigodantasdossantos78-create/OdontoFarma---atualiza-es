@@ -97,7 +97,7 @@ function RegistroDeSessoes() {
   }, []);
 
   return (
-    <section className="surface p-5 sm:p-6 lg:col-span-2 lg:p-8">
+    <section className="surface flex min-h-[26rem] flex-col p-5 sm:p-6 lg:col-span-2 lg:min-h-0 lg:p-8">
       <h2 className="flex items-center gap-2 text-base font-semibold">
         <History className="size-4 text-primary" /> Registro de sessões
       </h2>
@@ -108,17 +108,21 @@ function RegistroDeSessoes() {
       </p>
 
       {sessoes === null ? (
-        <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Carregando sessões…
-        </p>
+        <div className="mt-4 flex flex-1 items-center justify-center">
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" /> Carregando sessões…
+          </p>
+        </div>
       ) : sessoes.length === 0 ? (
-        <p className="mt-4 rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
-          {erro
-            ? "Não foi possível carregar o registro agora. Tente recarregar a página."
-            : "Nenhuma sessão registrada ainda — os próximos acessos aparecem aqui."}
-        </p>
+        <div className="mt-4 flex flex-1 rounded-xl border border-dashed border-border p-4">
+          <p className="m-auto max-w-md text-center text-sm text-muted-foreground">
+            {erro
+              ? "Não foi possível carregar o registro agora. Tente recarregar a página."
+              : "Nenhuma sessão registrada ainda — os próximos acessos aparecem aqui."}
+          </p>
+        </div>
       ) : (
-        <ul className="mt-4 divide-y divide-border">
+        <ul className="mt-4 min-h-0 flex-1 divide-y divide-border overflow-y-auto pr-1">
           {sessoes.map((sessao, indice) => (
             <li
               key={`${sessao.ultimoAcessoEm ?? ""}-${indice}`}
@@ -234,7 +238,7 @@ export default function PerfilPage() {
         Sua conta Google e os dados que o OdontoFarma guarda para você.
       </p>
 
-      <div className="mt-6 grid flex-1 content-start gap-4 sm:gap-5 lg:grid-cols-2">
+      <div className="mt-6 grid flex-1 gap-4 sm:gap-5 lg:min-h-0 lg:grid-cols-2 lg:grid-rows-[auto_minmax(12rem,1fr)_auto]">
       <section className="surface p-5 sm:p-6 lg:p-8">
         <div className="flex items-center gap-4">
           {user.picture ? (

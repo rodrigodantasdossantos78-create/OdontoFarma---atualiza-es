@@ -614,7 +614,7 @@ export default function CalculadoraPage() {
   const passo = passosFluxo[passoAtual];
 
   return (
-    <div className="grid h-full min-h-0 w-full grid-rows-[auto_minmax(0,1fr)_auto] gap-4 py-1 sm:gap-5 sm:py-2">
+    <div className="-my-4 grid h-[calc(100%+2rem)] min-h-0 w-full grid-rows-[auto_minmax(0,1fr)_auto] gap-4 py-4 sm:gap-5">
       {/* Cabeçalho fixo do fluxo: progresso + resumo do paciente */}
       <div className="flex shrink-0 flex-col gap-4">
       {/* Progresso do fluxo */}
@@ -696,10 +696,10 @@ export default function CalculadoraPage() {
       <div data-calculadora-etapa className="min-h-0 overflow-y-auto overscroll-contain">
       <div
         key={`${etapa}-${subEtapa}`}
-        className="animate-fade-in flex min-h-full flex-col justify-center gap-5 py-4 sm:py-6"
+        className="animate-fade-in mx-auto flex min-h-full w-full max-w-6xl flex-col justify-center gap-4 py-2 sm:py-3"
       >
         <div>
-          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">{passo.pergunta}</h2>
+          <h2 className="text-xl font-bold tracking-tight sm:text-2xl lg:text-3xl">{passo.pergunta}</h2>
           <p className="mt-1 text-muted-foreground lg:text-lg">{passo.ajuda}</p>
         </div>
 
@@ -715,7 +715,7 @@ export default function CalculadoraPage() {
 
         {(etapa === 0 || etapa === 1) && (
           <Card>
-            <CardContent className="flex flex-col gap-5 p-5 sm:p-6 lg:p-8 [&_input]:h-14 [&_input]:rounded-xl [&_input]:text-lg [&_textarea]:min-h-20 [&_textarea]:rounded-xl [&_label]:text-base">
+            <CardContent className="flex flex-col gap-4 p-4 sm:p-5 lg:p-6 [&_input]:h-12 [&_input]:rounded-xl [&_input]:text-base [&_textarea]:min-h-16 [&_textarea]:rounded-xl [&_label]:text-base">
             {etapa === 0 && (
             <div className="grid gap-4 sm:grid-cols-2">
               {pacientes.length > 0 && (
@@ -941,7 +941,7 @@ export default function CalculadoraPage() {
                   role="radio"
                   aria-checked={selecionado}
                   onClick={() => selecionarModo(valor)}
-                  className={`relative flex min-h-44 flex-col items-start gap-3 rounded-3xl border-2 p-6 text-left transition-all sm:min-h-52 lg:p-8 ${
+                  className={`relative flex min-h-36 flex-col items-start gap-3 rounded-3xl border-2 p-5 text-left transition-all sm:min-h-44 lg:p-6 ${
                     selecionado
                       ? "border-primary bg-primary/10 shadow-lg ring-4 ring-primary/20"
                       : "border-border bg-card hover:border-primary/50 hover:bg-primary/5"
@@ -992,7 +992,7 @@ export default function CalculadoraPage() {
                     role="radio"
                     aria-checked={selecionado}
                     onClick={() => selecionarProduto(m)}
-                    className={`relative flex min-h-24 flex-col items-start gap-1 rounded-2xl border-2 p-4 text-left transition-all lg:p-5 ${
+                    className={`relative flex min-h-20 flex-col items-start gap-1 rounded-2xl border-2 p-3.5 text-left transition-all lg:p-4 ${
                       selecionado
                         ? "border-primary bg-primary/10 shadow-md ring-4 ring-primary/20"
                         : "border-border bg-card hover:border-primary/50 hover:bg-primary/5"

@@ -372,20 +372,29 @@ export default function AprenderPage() {
     </div>
   );
 
-  // Bloco da lição centralizado na altura visível do <main>: min-h-full
-  // ocupa a área útil e justify-center equilibra o respiro em cima/embaixo.
-  // Se o conteúdo passar da tela, o bloco cresce e rola a partir do topo.
-  const classeBlocoLicao =
-    "flex min-h-full w-full flex-col justify-center gap-6 py-1 sm:py-2 lg:gap-8";
+  // Tela da lição em grade de altura fixa (cabeçalho / centro rolável /
+  // barra de ações): a barra Voltar/Continuar fica sempre travada no mesmo
+  // lugar, encostada embaixo, e só o centro rola. O -my-4 + altura extra
+  // ocupam também o padding vertical do <main>, senão ele rolaria e a
+  // barra mudaria de posição a cada página. O conteúdo do centro fica
+  // centralizado entre o cabeçalho e a barra.
+  const classeTelaLicao =
+    "-my-4 grid h-[calc(100%+2rem)] min-h-0 w-full grid-rows-[auto_minmax(0,1fr)_auto] gap-4 py-4 sm:gap-5";
+  const classeCentroLicao =
+    "mx-auto flex min-h-full w-full max-w-6xl flex-col justify-center gap-5 py-2 lg:gap-6";
+  const classeBarraLicao =
+    "flex shrink-0 items-center gap-3 rounded-3xl border border-border bg-card/95 p-3 shadow-xl backdrop-blur";
 
   // ---------- Tela só de explicação (leitura paginada) ----------
   if (etapaAtual?.tipo === "explicacao" && pagina) {
     const progressoPct = ((indice + 1) / totalPassos) * 100;
     return (
-      <div className={classeBlocoLicao}>
+      <div className={classeTelaLicao}>
         {concluida && <Confetes />}
         {cabecalhoEtapa("Progresso da explicação", progressoPct)}
 
+        <div key={`explicacao-${indice}`} className="min-h-0 overflow-y-auto overscroll-contain">
+        <div className={classeCentroLicao}>
         <div>
           <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
             <BookOpen className="size-4 text-primary" />
@@ -395,7 +404,7 @@ export default function AprenderPage() {
         </div>
 
         <Card>
-          <CardContent className="flex flex-col gap-4 p-5 sm:p-6 lg:gap-5 lg:p-8 [&>*]:max-w-5xl">
+          <CardContent className="flex flex-col gap-3.5 p-4 sm:p-5 lg:gap-4 lg:p-6 [&>*]:max-w-5xl">
             {pagina.paragrafos.map((paragrafo, i) => (
               <p key={i} className="leading-relaxed text-muted-foreground lg:text-lg lg:leading-8">
                 {paragrafo}
@@ -419,17 +428,24 @@ export default function AprenderPage() {
             )}
           </CardContent>
         </Card>
+        </div>
+        </div>
 
-        <div className="flex items-center justify-between">
+        <div className={classeBarraLicao}>
           <Button
             variant="outline"
             disabled={indice === 0}
             onClick={() => setIndice(indice - 1)}
+            className="h-14 shrink-0 rounded-2xl px-5 text-base font-semibold sm:px-7"
           >
             <ChevronLeft data-icon="inline-start" />
             Voltar
           </Button>
-          <Button size="lg" onClick={avancarPagina}>
+          <Button
+            size="lg"
+            onClick={avancarPagina}
+            className="ml-auto h-14 flex-1 rounded-2xl text-base font-bold sm:max-w-xs"
+          >
             {indice + 1 < totalPassos ? "Continuar" : "Concluir explicação"}
             <ChevronRight data-icon="inline-end" />
           </Button>
@@ -445,10 +461,12 @@ export default function AprenderPage() {
     const progressoPct =
       ((indice + (verificado !== null ? 1 : 0)) / totalPassos) * 100;
     return (
-      <div className={classeBlocoLicao}>
+      <div className={classeTelaLicao}>
         {concluida && <Confetes />}
         {cabecalhoEtapa("Progresso da lição", progressoPct, acertos * 10)}
 
+        <div key={`exercicio-${indice}`} className="min-h-0 overflow-y-auto overscroll-contain">
+        <div className={classeCentroLicao}>
         <div>
           <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
             <PencilLine className="size-4 text-primary" />
@@ -530,13 +548,25 @@ export default function AprenderPage() {
           </div>
         )}
 
-        <div className="flex justify-end">
+        </div>
+        </div>
+
+        <div className={classeBarraLicao}>
           {verificado === null ? (
-            <Button size="lg" disabled={!podeVerificar} onClick={verificar}>
+            <Button
+              size="lg"
+              disabled={!podeVerificar}
+              onClick={verificar}
+              className="ml-auto h-14 flex-1 rounded-2xl text-base font-bold sm:max-w-xs"
+            >
               Verificar
             </Button>
           ) : (
-            <Button size="lg" onClick={avancarExercicio}>
+            <Button
+              size="lg"
+              onClick={avancarExercicio}
+              className="ml-auto h-14 flex-1 rounded-2xl text-base font-bold sm:max-w-xs"
+            >
               {indice + 1 < totalPassos ? "Continuar" : "Concluir lição"}
               <ChevronRight data-icon="inline-end" />
             </Button>

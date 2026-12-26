@@ -20,8 +20,18 @@ const med = (id: string) => medicamentos.find((m) => m.id === id)!;
 const base = { pesoKg: 20, idadeMeses: 96, dosesPorDia: 2, duracaoDias: 5 };
 
 describe("catálogo: fontes e concentrações", () => {
-  it("15 itens, todos com fonte e data de conferência", () => {
-    expect(medicamentos).toHaveLength(15);
+  it("nistatina, verniz e DFP são orientação, sem cálculo mg/kg", () => {
+    for (const id of ["nistatina", "verniz-fluoretado", "diamino-fluoreto-prata"]) {
+      const m = med(id);
+      expect(m.topico).toBe(true);
+      expect(m.doseMgKgPorDose.max).toBe(0);
+      expect(m.orientacaoTopica?.length).toBeGreaterThan(2);
+    }
+    expect(med("nistatina").orientacaoTopica?.join(" ")).toContain("48 horas");
+    expect(med("diamino-fluoreto-prata").orientacaoTopica?.join(" ")).toContain("escurece");
+  });
+  it("18 itens, todos com fonte e data de conferência", () => {
+    expect(medicamentos).toHaveLength(18);
     for (const m of medicamentos) {
       expect(m.fonte.descricao.length).toBeGreaterThan(10);
       expect(m.fonte.conferidoEm).toMatch(/^\d{4}-\d{2}-\d{2}$/);

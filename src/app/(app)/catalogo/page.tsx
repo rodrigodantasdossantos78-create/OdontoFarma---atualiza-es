@@ -7,7 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Pill, Search, ShieldCheck, BookOpen, ExternalLink } from "lucide-react";
+import { Pill, Search, ShieldCheck, BookOpen, ExternalLink, Landmark, TriangleAlert } from "lucide-react";
+import type { ProdutoAnvisa } from "@/lib/anvisa";
 import { toast } from "sonner";
 import { loadCatalogo, saveCatalogo, subscribeStorage } from "@/lib/storage";
 
@@ -26,6 +27,14 @@ export default function CatalogoPage() {
   const [busca, setBusca] = useState("");
   const [categoria, setCategoria] = useState<string>("Todas");
   const [salvos, setSalvos] = useState<ItemSalvo[]>([]);
+  const [termoAnvisa, setTermoAnvisa] = useState("");
+  const [soRelevantes, setSoRelevantes] = useState(true);
+  const [buscandoAnvisa, setBuscandoAnvisa] = useState(false);
+  const [resultadoAnvisa, setResultadoAnvisa] = useState<{
+    total: number;
+    resultados: ProdutoAnvisa[];
+    consultadoEm: string;
+  } | null>(null);
 
   useEffect(() => {
     let cancelado = false;
@@ -45,6 +54,30 @@ export default function CatalogoPage() {
       unsubscribe();
     };
   }, []);
+
+  async function buscarAnvisa() {
+    const termo = termoAnvisa.trim();
+    if (termo.length < 3) {
+      toast.error("Digite pelo menos 3 letras para buscar na ANVISA.");
+      return;
+    }
+    setBuscandoAnvisa(true);
+    try {
+      const resp = await fetch(
+        `/api/anvisa?q=${encodeURIComponent(termo)}&relevantes=${soRelevantes ? "1" : "0"}`
+      );
+      const dados = await resp.json().catch(() => null);
+      if (!resp.ok) {
+        toast.error(dados?.error ?? "Não foi possível consultar a ANVISA agora.");
+        return;
+      }
+      setResultadoAnvisa(dados);
+    } catch {
+      toast.error("Não foi possível consultar a ANVISA agora.");
+    } finally {
+      setBuscandoAnvisa(false);
+    }
+  }
 
   function removerSalvo(id: string) {
     const anterior = salvos;
@@ -128,7 +161,7 @@ export default function CatalogoPage() {
           </CardHeader>
           <CardContent className="flex flex-col divide-y divide-border/60">
             <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
-              Estes produtos foram salvos de uma busca externa antiga e <strong>não têm posologia pediátrica conferida — não usar para calcular</strong>. A busca externa foi removida; use o catálogo de referência abaixo.
+              Estes produtos foram salvos de uma busca externa antiga e <strong>não têm posologia pediátrica conferida — não usar para calcular</strong>. A busca antiga de terceiros foi removida; use o catálogo de referência e a busca oficial da ANVISA abaixo.
             </p>
             {salvos.map((s) => (
               <div key={s.id} className="flex flex-col gap-1 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
@@ -170,6 +203,103 @@ export default function CatalogoPage() {
         </Card>
       )}
 
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Landmark className="size-4 text-primary" />
+            Produtos registrados na ANVISA (dados abertos oficiais)
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <p className="text-sm text-muted-foreground">
+            A ANVISA não oferece API pública: esta busca consulta o arquivo mensal oficial de
+            medicamentos registrados (dados.anvisa.gov.br). Ele confirma registro, princípio ativo
+            e empresa detentora — <strong>não traz apresentação nem posologia</strong>. Produto daqui
+            sem posologia pediátrica conferida <strong>não deve ser usado para calcular</strong>;
+            confira a bula no Bulário Eletrônico.
+          </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative w-full min-w-0 sm:flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={termoAnvisa}
+                onChange={(e) => setTermoAnvisa(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && buscarAnvisa()}
+                placeholder="Buscar produto ou princípio ativo registrado (ex.: nistatina)"
+                className="w-full pl-9"
+              />
+            </div>
+            <label className="flex shrink-0 cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={soRelevantes}
+                onChange={(e) => setSoRelevantes(e.target.checked)}
+                className="size-4 accent-primary"
+              />
+              Só relevantes para odontopediatria
+            </label>
+            <Button type="button" onClick={buscarAnvisa} disabled={buscandoAnvisa} className="shrink-0">
+              {buscandoAnvisa ? "Consultando ANVISA…" : "Buscar na ANVISA"}
+            </Button>
+          </div>
+          {resultadoAnvisa && (
+            <div className="flex flex-col gap-2">
+              <p className="text-xs text-muted-foreground">
+                {resultadoAnvisa.total} registro(s) ativo(s) encontrado(s)
+                {resultadoAnvisa.total > resultadoAnvisa.resultados.length
+                  ? ` — mostrando os primeiros ${resultadoAnvisa.resultados.length}`
+                  : ""}
+                . Fonte: ANVISA, dados abertos de medicamentos registrados (arquivo mensal),
+                consultado em {new Date(resultadoAnvisa.consultadoEm).toLocaleString("pt-BR")}.
+              </p>
+              {resultadoAnvisa.resultados.length === 0 ? (
+                <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+                  Nenhum registro ativo encontrado com esse termo
+                  {soRelevantes ? " entre os relevantes para odontopediatria — desmarque o filtro para ampliar" : ""}.
+                </p>
+              ) : (
+                <div className="flex flex-col divide-y divide-border/60">
+                  {resultadoAnvisa.resultados.map((r) => (
+                    <div key={r.registro || r.produto} className="flex flex-col gap-1 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <p className="break-words font-semibold">{r.produto}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {r.principioAtivo}
+                          {r.classeTerapeutica ? ` · ${r.classeTerapeutica}` : ""}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Registro {r.registro || "—"}
+                          {r.categoriaRegulatoria ? ` · ${r.categoriaRegulatoria}` : ""}
+                          {r.empresa ? ` · ${r.empresa}` : ""}
+                          {r.vencimento ? ` · vence ${r.vencimento}` : ""}
+                        </p>
+                        {r.noCatalogo ? (
+                          <Badge variant="secondary" className="mt-1 gap-1">
+                            <ShieldCheck className="size-3" /> Princípio no catálogo de referência
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="mt-1 gap-1 border-amber-400 text-amber-700 dark:text-amber-300">
+                            <TriangleAlert className="size-3" /> Sem posologia pediátrica conferida — não usar para calcular
+                          </Badge>
+                        )}
+                      </div>
+                      <a
+                        href={`https://consultas.anvisa.gov.br/#/bulario/q/?nomeProduto=${encodeURIComponent(r.produto)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline"
+                      >
+                        Bula no Bulário ANVISA <ExternalLink className="size-3" />
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {filtrados.length === 0 ? (
         <Card className="flex flex-1 flex-col border-dashed">
           <CardContent className="flex flex-1 flex-col items-center justify-center py-12 text-center">
@@ -205,7 +335,7 @@ export default function CatalogoPage() {
                 <InfoRow label="Princípio ativo" value={m.principioAtivo} />
                 <InfoRow label="Indicação" value={m.indicacao} />
                 {m.topico ? (
-                  <InfoRow label="Uso" value="Tópico — orientação, sem cálculo mg/kg" />
+                  <InfoRow label="Uso" value="Orientação de uso — sem cálculo mg/kg" />
                 ) : (
                   <>
                     <InfoRow

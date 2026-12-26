@@ -2,6 +2,7 @@ export type CategoriaMedicamento =
   | "Analgésicos"
   | "Antibióticos"
   | "Corticoides"
+  | "Antifúngicos"
   | "Antissépticos e fluoretos"
   | "Anestésicos locais";
 

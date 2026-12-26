@@ -275,10 +275,10 @@ export default function CatalogoPage() {
                     <CardTitle className="min-w-0 break-words text-base leading-snug">{m.nome}</CardTitle>
                   </div>
                   <div className="flex flex-wrap gap-1">
-                    {m.validado && (
+                    {m.fonte && (
                       <Badge variant="secondary" className="gap-1">
                         <ShieldCheck className="size-3" />
-                        Referência
+                        Fonte conferida
                       </Badge>
                     )}
                     <Badge variant="outline">{m.categoria}</Badge>

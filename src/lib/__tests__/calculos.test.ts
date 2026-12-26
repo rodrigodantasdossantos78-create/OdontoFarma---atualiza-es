@@ -20,6 +20,7 @@ describe("calcularDose", () => {
       medicamento: med,
       apresentacaoId: ap.id,
       pesoKg: 10,
+      idadeMeses: 60,
       doseMgKg: 15,
       dosesPorDia: 4,
       duracaoDias: 3,
@@ -31,16 +32,18 @@ describe("calcularDose", () => {
     expect(r.dentroDoLimite).toBe(true);
   });
 
-  it("alerta dose acima do limite", () => {
-    const r = calcularDose({
-      medicamento: med,
-      apresentacaoId: ap.id,
-      pesoKg: 100,
-      doseMgKg: 15,
-      dosesPorDia: 4,
-      duracaoDias: 1,
-    });
-    expect(r.alertas.length).toBeGreaterThan(0);
+  it("bloqueia dose acima do teto absoluto", () => {
+    expect(() =>
+      calcularDose({
+        medicamento: med,
+        apresentacaoId: ap.id,
+        pesoKg: 100,
+        idadeMeses: 180,
+        doseMgKg: 15,
+        dosesPorDia: 4,
+        duracaoDias: 1,
+      })
+    ).toThrow(/teto absoluto/);
   });
 
   it("lança erro com dados ausentes", () => {
@@ -49,6 +52,7 @@ describe("calcularDose", () => {
         medicamento: med,
         apresentacaoId: ap.id,
         pesoKg: 0,
+        idadeMeses: 60,
         doseMgKg: 15,
         dosesPorDia: 4,
         duracaoDias: 3,
@@ -75,6 +79,7 @@ describe("calcularDose", () => {
       medicamento: m,
       apresentacaoId: a.id,
       pesoKg: 20,
+      idadeMeses: 96,
       doseMgKg: 25,
       dosesPorDia: 2,
       duracaoDias: 7,
@@ -102,6 +107,7 @@ describe("lidocaína 2% 30 kg", () => {
       medicamento: med,
       apresentacaoId: med.apresentacoes[0].id,
       pesoKg: 30,
+      idadeMeses: 120,
       doseMgKg: 4.4,
       dosesPorDia: 1,
       duracaoDias: 1,
@@ -113,7 +119,7 @@ describe("lidocaína 2% 30 kg", () => {
     expect(r.limiteAnestesico?.vasoconstrictor?.mgMaximo).toBe(0.2);
     expect(r.limiteAnestesico?.vasoconstrictor?.tubetes).toBe(11);
     expect(descreverLimiteVasoconstrictor(r.limiteAnestesico)).toContain(
-      "limite 0,2 mg (11 tubete(s)) — o limite que manda é o do sal anestésico"
+      "limite 0,2 mg por procedimento"
     );
   });
 
@@ -126,20 +132,21 @@ describe("lidocaína 2% 30 kg", () => {
   });
 });
 
-describe("ibuprofeno 10 mg/kg 30 kg", () => {
-  it("300 mg/dose e 15 mL/dose na suspensão 100 mg/5 mL", () => {
+describe("ibuprofeno 10 mg/kg 20 kg", () => {
+  it("200 mg/dose e 10 mL/dose na suspensão 100 mg/5 mL (teto 200 mg/dose <12 anos)", () => {
     const med = medicamentos.find((m) => m.id === "ibuprofeno")!;
     const ap = med.apresentacoes.find((a) => a.id === "ibuprofeno-susp")!;
     const r = calcularDose({
       medicamento: med,
       apresentacaoId: ap.id,
-      pesoKg: 30,
+      pesoKg: 20,
+      idadeMeses: 120,
       doseMgKg: 10,
       dosesPorDia: 3,
       duracaoDias: 3,
     });
-    expect(r.mgPorDose).toBe(300);
-    expect(r.mlPorDose).toBe(15);
+    expect(r.mgPorDose).toBe(200);
+    expect(r.mlPorDose).toBe(10);
     expect(r.limiteAnestesico).toBeUndefined();
   });
 });

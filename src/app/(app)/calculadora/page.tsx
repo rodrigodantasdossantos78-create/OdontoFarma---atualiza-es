@@ -10,7 +10,15 @@ import {
   pesagemDesatualizada,
   usoRealAnestesico,
   validarDataPesagem,
+  validarParametros,
 } from "@/lib/calculos";
+import {
+  avaliarAlergia,
+  avaliarCondicoes,
+  avaliarMedicamentosEmUso,
+  plausibilidadePesoIdade,
+  riscoCardiovascular,
+} from "@/lib/seguranca";
 import type { LimiteAnestesico } from "@/lib/calculos";
 import type { Apresentacao, Medicamento, ResultadoCalculo } from "@/lib/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -80,6 +88,8 @@ export default function CalculadoraPage() {
     setMaxDataPesagem(new Date().toLocaleDateString("en-CA"));
   }, []);
   const [pesoConfirmado, setPesoConfirmado] = useState(false);
+  const [plausibilidadeConfirmada, setPlausibilidadeConfirmada] = useState(false);
+  const [profilaxia, setProfilaxia] = useState(false);
   const [riscoConfirmado, setRiscoConfirmado] = useState(false);
 
   // Corrigiu qualquer campo do fluxo, o banner de erro some na hora
@@ -105,13 +115,21 @@ export default function CalculadoraPage() {
     );
   }, [medicamentosFiltrados, buscaProduto]);
   const med = useMemo(() => medicamentos.find((m) => m.id === medId), [medId]);
-  const topico = med ? med.doseMgKgPorDose.max === 0 : false;
+  const topico = !!med?.topico;
+  const riscoCardio = riscoCardiovascular(condicoes);
+  const plausibilidade =
+    idadeValor.trim() !== "" && Number(peso) > 0
+      ? plausibilidadePesoIdade(Number(peso), idadeMeses)
+      : null;
   const anestesico = modo === "anestesico";
   const apresentacao = med?.apresentacoes.find((a) => a.id === apId);
 
   const limiteAnestesico = useMemo(
-    () => (med && apId ? calcularLimiteAnestesico(med, Number(peso), apId) : null),
-    [med, apId, peso]
+    () =>
+      med && apId
+        ? calcularLimiteAnestesico(med, Number(peso), apId, { riscoCardiovascular: riscoCardio })
+        : null,
+    [med, apId, peso, riscoCardio]
   );
   // Show limits based on current state (computed inline)
   const limitesVisiveis = anestesico && Number(peso) > 0 && apresentacao;
@@ -169,28 +187,26 @@ export default function CalculadoraPage() {
   const pesoDesatualizado = useMemo(() => pesagemDesatualizada(dataPesagem), [dataPesagem]);
   const pesoBloqueado = pesoDesatualizado && !pesoConfirmado;
 
-  const alergiaCritica = useMemo(() => {
-    if (!med || !alergias.trim()) return false;
-    const termo = alergias.toLowerCase();
-    return [med.nome, med.principioAtivo]
-      .map((t) => t.toLowerCase().split(/[^a-zà-ú]+/)[0])
-      .filter((t) => t.length > 3)
-      .some((t) => termo.includes(t));
-  }, [med, alergias]);
-
-  const contraindicacaoEncontrada = useMemo(() => {
-    if (!med || !condicoes.trim()) return null;
-    const termo = condicoes.toLowerCase();
-    return (
-      med.contraindicacoes.find((c) =>
-        c
-          .toLowerCase()
-          .split(/[^a-zà-ú]+/)
-          .filter((p) => p.length > 5)
-          .some((p) => termo.includes(p))
-      ) ?? null
-    );
-  }, [med, condicoes]);
+  const avaliacaoAlergia = useMemo(
+    () => (med ? avaliarAlergia(med, alergias) : { bloqueios: [], alertas: [] }),
+    [med, alergias]
+  );
+  const avaliacaoCondicoes = useMemo(
+    () => (med ? avaliarCondicoes(med, condicoes) : { bloqueios: [], alertas: [] }),
+    [med, condicoes]
+  );
+  const alertasEmUso = useMemo(
+    () => (med ? avaliarMedicamentosEmUso(med, medicamentosUso) : []),
+    [med, medicamentosUso]
+  );
+  const bloqueiosSeguranca = [...avaliacaoAlergia.bloqueios, ...avaliacaoCondicoes.bloqueios];
+  const alertasSeguranca = [
+    ...avaliacaoAlergia.alertas,
+    ...avaliacaoCondicoes.alertas,
+    ...alertasEmUso,
+  ];
+  const alergiaCritica = bloqueiosSeguranca.length > 0;
+  const contraindicacaoEncontrada = alertasSeguranca[0] ?? null;
 
   const limitesAnestesicos = useMemo(() => {
     if (!anestesico || !(Number(peso) > 0)) return [] as {
@@ -199,9 +215,14 @@ export default function CalculadoraPage() {
     }[];
     return medicamentos
       .filter((m) => m.categoria === "Anestésicos locais")
-      .map((m) => ({ med: m, limite: calcularLimiteAnestesico(m, Number(peso)) }))
+      .map((m) => ({
+        med: m,
+        limite: calcularLimiteAnestesico(m, Number(peso), undefined, {
+          riscoCardiovascular: riscoCardio,
+        }),
+      }))
       .filter((x): x is { med: Medicamento; limite: LimiteAnestesico } => x.limite !== null);
-  }, [anestesico, peso]);
+  }, [anestesico, peso, riscoCardio]);
 
 
   const textoOrientacao = useMemo(() => {
@@ -236,6 +257,14 @@ export default function CalculadoraPage() {
         `Total: ${fmtNumero(resultado.mgTotal)} mg / ${fmtNumero(resultado.mlTotal)} mL`
       );
     }
+    if (resultado.esquema) {
+      linhas.push("", "Esquema:", ...resultado.esquema.map((e) => `- ${e.rotulo}: ${fmtNumero(e.mg)} mg (${fmtNumero(e.ml)} mL)`));
+    }
+    if (resultado.gotasPorDose) linhas.push(`Gotas por dose: cerca de ${resultado.gotasPorDose} gotas (confirme o gotejador do produto).`);
+    if (resultado.comprimidosPorDose) linhas.push(`Comprimidos por dose: ${fmtNumero(resultado.comprimidosPorDose)}`);
+    if (resultado.mlPraticoPorDose && !anestesico) linhas.push(`Volume prático na seringa dosadora: ${fmtNumero(resultado.mlPraticoPorDose)} mL por dose.`);
+    if (resultado.frascosEstimados) linhas.push(`Embalagens estimadas: ${resultado.frascosEstimados} (confirme o volume do frasco).`);
+    if (resultado.alertas.length) linhas.push("", "Alertas:", ...resultado.alertas.map((a) => `- ${a}`));
     linhas.push("", "Documento auxiliar. Não substitui a avaliação clínica.");
     return linhas.join("\n");
   }, [resultado, med, apId, nome, peso, idadeValor, idadeUnidade, anestesico, textoVasoconstritor, tubetesCalculados, usoDose.mgUso, percentualDose, limiteAnestesico]);
@@ -286,6 +315,10 @@ export default function CalculadoraPage() {
           `Frequência: ${resultado.dosesPorDia}x/dia`,
           `Duração: ${resultado.duracaoDias} dia(s)`,
           `Total: ${fmtNumero(resultado.mgTotal)} mg / ${fmtNumero(resultado.mlTotal)} mL`,
+          ...(resultado.esquema ? resultado.esquema.map((e) => `${e.rotulo}: ${fmtNumero(e.mg)} mg (${fmtNumero(e.ml)} mL)`) : []),
+          ...(resultado.gotasPorDose ? [`Gotas por dose: cerca de ${resultado.gotasPorDose}`] : []),
+          ...(resultado.comprimidosPorDose ? [`Comprimidos por dose: ${fmtNumero(resultado.comprimidosPorDose)}`] : []),
+          ...(resultado.frascosEstimados ? [`Embalagens estimadas: ${resultado.frascosEstimados}`] : []),
         ].join("\n");
     await navigator.clipboard.writeText(texto);
     toast.success("Resultado copiado.");
@@ -310,6 +343,8 @@ export default function CalculadoraPage() {
     setDataPesagem("");
     setErroPesagem(null);
     setPesoConfirmado(false);
+    setPlausibilidadeConfirmada(false);
+    setProfilaxia(false);
     setRiscoConfirmado(false);
     setEtapa(0);
     setSubEtapa(0);
@@ -337,15 +372,13 @@ export default function CalculadoraPage() {
       toast.error("Peso desatualizado: confirme o peso atual.");
       return;
     }
-    if (alergiaCritica) {
-      setErros(["Alergia registrada ao princípio ativo. Cálculo bloqueado por segurança."]);
-      toast.error("Alergia registrada: cálculo bloqueado.");
+    if (bloqueiosSeguranca.length) {
+      setErros(bloqueiosSeguranca);
+      toast.error("Cálculo bloqueado por segurança.");
       return;
     }
-    if (contraindicacaoEncontrada && !riscoConfirmado) {
-      setErros([
-        `Contraindicação identificada (${contraindicacaoEncontrada}). Confirme a revisão clínica para continuar.`,
-      ]);
+    if (alertasSeguranca.length && !riscoConfirmado) {
+      setErros(alertasSeguranca.map((a) => `${a} Confirme a revisão clínica para continuar.`));
       toast.error("Revisão clínica obrigatória antes do cálculo.");
       return;
     }
@@ -354,73 +387,35 @@ export default function CalculadoraPage() {
       return;
     }
     if (topico) {
-      setErros(["Medicamento de uso tópico: não há cálculo sistêmico aplicável."]);
+      setErros(["Medicamento de uso tópico: siga a orientação tópica, sem cálculo mg/kg."]);
       return;
     }
-    const ap = med.apresentacoes.find((a) => a.id === apId);
-    if (!ap) {
-      setErros(["Selecione uma apresentação."]);
-      return;
-    }
-    // Build params with anesthetic defaults
-    const frequencia = anestesico ? 1 : Number(dosesPorDia);
-    const dias = anestesico ? 1 : Number(duracao);
+    const frequencia = anestesico ? 1 : profilaxia ? 1 : Number(dosesPorDia);
+    const dias = anestesico ? 1 : profilaxia ? 1 : Number(duracao);
     const params = {
       medicamento: med,
       apresentacaoId: apId,
       pesoKg: Number(peso),
-      idadeMeses: idadeValor.trim() === "" ? undefined : idadeMeses,
-      doseMgKg: Number(doseMgKg),
+      idadeMeses,
+      doseMgKg: profilaxia ? 50 : Number(doseMgKg),
       dosesPorDia: frequencia,
       duracaoDias: dias,
+      profilaxiaEndocardite: profilaxia,
+      riscoCardiovascular: riscoCardio,
     };
-    // Validate limits before calculating
-    const errosLimite: string[] = [];
-    if (med.doseMgKgPorDose.max > 0 && Number(doseMgKg) > med.doseMgKgPorDose.max) {
-      errosLimite.push(
-        `Dose por administração acima do máximo permitido (${fmtNumero(med.doseMgKgPorDose.max)} mg/kg). Não é permitido calcular acima do limite.`
+    const errosValidacao = validarParametros(params);
+    if (anestesico && limiteAnestesico && Number(tubetesProcedimento) > limiteAnestesico.tubetes) {
+      errosValidacao.push(
+        limiteAnestesico.tubeteParcial
+          ? `O limite é menor que 1 tubete: volume máximo utilizável de ${fmtNumero(limiteAnestesico.mlMaximo)} mL. Não aplicar tubete inteiro.`
+          : `O procedimento previsto (${fmtNumero(Number(tubetesProcedimento))} tubete(s)) excede o máximo de ${limiteAnestesico.tubetes} tubete(s) para este paciente.`
       );
     }
-    if (!anestesico && med.frequenciaPorDia.max > 0 && Number(dosesPorDia) > med.frequenciaPorDia.max) {
-      errosLimite.push(
-        `Frequência acima do máximo permitido (${fmtNumero(med.frequenciaPorDia.max)} doses/dia). Não é permitido calcular acima do limite.`
-      );
-    }
-    const mgPorDiaEstimado = Number(doseMgKg) * Number(peso) * frequencia;
-    if (!anestesico && med.doseMaxMgKgPorDia > 0 && Number(peso) > 0 && mgPorDiaEstimado / Number(peso) > med.doseMaxMgKgPorDia) {
-      errosLimite.push(
-        `Dose diária acima do máximo permitido (${fmtNumero(med.doseMaxMgKgPorDia)} mg/kg/dia). Não é permitido calcular acima do limite.`
-      );
-    }
-    if (med.doseMaxMgPorDia && mgPorDiaEstimado > med.doseMaxMgPorDia) {
-      errosLimite.push(
-        anestesico
-          ? `Dose acima do máximo absoluto permitido (${fmtNumero(med.doseMaxMgPorDia)} mg por procedimento). Não é permitido calcular acima do limite.`
-          : `Dose diária acima do máximo absoluto permitido (${fmtNumero(med.doseMaxMgPorDia)} mg/dia). Não é permitido calcular acima do limite.`
-      );
-    }
-    if (
-      anestesico &&
-      limiteAnestesico &&
-      Number(tubetesProcedimento) > limiteAnestesico.tubetes
-    ) {
-      errosLimite.push(
-        `O procedimento previsto (${fmtNumero(Number(tubetesProcedimento))} tubete(s)) excede o máximo de ${limiteAnestesico.tubetes} tubete(s) para este paciente.`
-      );
-    }
-    // Show warning if user is approaching limits (80%+)
-    if (!anestesico && med.doseMaxMgKgPorDia > 0 && Number(peso) > 0) {
-      const percentual = (mgPorDiaEstimado / Number(peso)) / med.doseMaxMgKgPorDia * 100;
-      if (percentual >= 80 && percentual < 100) {
-        toast.error(`Atenção: dose estimada está em ${Math.round(percentual)}% do limite diário máximo.`);
-      }
-    }
-    if (errosLimite.length) {
-      setErros(errosLimite);
-      toast.error("Dose acima do limite permitido. Cálculo bloqueado.");
+    if (errosValidacao.length) {
+      setErros(errosValidacao);
+      toast.error("Verifique os campos: cálculo bloqueado.");
       return;
     }
-
     try {
       const r = calcularDose(params);
       setResultado(r);
@@ -428,14 +423,10 @@ export default function CalculadoraPage() {
       saveCalculo({
         id: makeCalculoId(),
         criadoEm: new Date().toLocaleDateString("pt-BR"),
-        crianca: {
-          nome: nome.trim(),
-          idadeMeses: idadeMeses,
-          pesoKg: Number(peso),
-        },
+        crianca: { nome: nome.trim(), idadeMeses, pesoKg: Number(peso) },
         medicamentoId: med.id,
         apresentacaoId: apId,
-        doseMgKg: Number(doseMgKg),
+        doseMgKg: params.doseMgKg,
         dosesPorDia: frequencia,
         duracaoDias: dias,
         resultado: r,
@@ -448,7 +439,6 @@ export default function CalculadoraPage() {
       toast.error("Verifique os campos informados.");
     }
   }
-
 
   function selecionarModo(novoModo: "medicamento" | "anestesico") {
     if (novoModo !== modo) {
@@ -469,9 +459,15 @@ export default function CalculadoraPage() {
 
   function selecionarProduto(m: Medicamento) {
     setMedId(m.id);
-    setDoseMgKg(modo === "anestesico" ? String(m.doseMgKgPorDose.max) : "");
-    setDosesPorDia("");
-    setApId(m.apresentacoes.length === 1 ? m.apresentacoes[0].id : modo === "anestesico" ? (m.apresentacoes[0]?.id ?? "") : "");
+    setProfilaxia(false);
+    setDoseMgKg(
+      modo === "anestesico" ? String(m.doseMgKgPorDose.max) : m.regime === "azitromicina" ? "10" : ""
+    );
+    setDosesPorDia(
+      m.regime === "azitromicina" ? "1" : m.apresentacoes[0]?.frequenciaFixa ? String(m.apresentacoes[0].frequenciaFixa) : m.id === "amoxicilina" ? "2" : ""
+    );
+    setDuracao(m.regime === "azitromicina" ? "5" : "");
+    setApId(m.apresentacoes[0]?.id ?? "");
     setResultado(null);
     setErros([]);
     setErroEtapa(null);
@@ -486,7 +482,11 @@ export default function CalculadoraPage() {
   function avancar() {
     setErroEtapa(null);
     if (etapa === 0) {
+      if (idadeValor.trim() === "" || !(Number(idadeValor) >= 0))
+        return falharEtapa("Informe a idade da criança para continuar (ela confere idade mínima e tetos por idade).", "idade");
       if (!(Number(peso) > 0)) return falharEtapa("Informe o peso da criança para continuar.", "peso");
+      if (plausibilidade && !plausibilidadeConfirmada)
+        return falharEtapa(plausibilidade);
       setEtapa(1);
       return;
     }
@@ -511,7 +511,14 @@ export default function CalculadoraPage() {
     }
     if (etapa === 2 && subEtapa === 1) {
       if (!med) return falharEtapa(anestesico ? "Toque em um anestésico para selecionar." : "Toque em um medicamento para selecionar.");
-      if (topico) return falharEtapa("Medicamento de uso tópico: não há cálculo sistêmico aplicável. Confirme a posologia na bula.");
+      if (topico) {
+        if (med.idadeMinimaMeses !== undefined && idadeMeses < med.idadeMinimaMeses)
+          return falharEtapa(`${med.nome}: não usar abaixo de ${fmtNumero(med.idadeMinimaMeses / 12)} anos.`);
+        if (bloqueiosSeguranca.length) return falharEtapa(bloqueiosSeguranca[0]);
+        toast.success("Orientação tópica conferida. Sem cálculo mg/kg para este produto.");
+        resetar();
+        return;
+      }
       if (!apId) return falharEtapa("Escolha a apresentação para continuar.");
       setSubEtapa(2);
       return;
@@ -675,7 +682,7 @@ export default function CalculadoraPage() {
                 />
               </div>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="idade">Idade</Label>
+                <Label htmlFor="idade">Idade <span className="text-destructive" aria-hidden="true">*</span></Label>
                 <div className="flex gap-2">
                   <Input id="idade" type="number" min={0} value={idadeValor} onChange={(e) => setIdadeValor(e.target.value)} className="flex-1" />
                   <div className="flex shrink-0 gap-1 rounded-xl border border-border bg-card p-1" role="radiogroup" aria-label="Unidade da idade">
@@ -699,9 +706,21 @@ export default function CalculadoraPage() {
                 </div>
               </div>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="peso">Peso (kg)</Label>
+                <Label htmlFor="peso">Peso (kg) <span className="text-destructive" aria-hidden="true">*</span></Label>
                 <Input id="peso" type="number" step="0.1" min={0} value={peso} onChange={(e) => setPeso(e.target.value)} />
               </div>
+              {plausibilidade && (
+                <div className="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200 sm:col-span-2">
+                  <span className="flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                    <span>{plausibilidade}</span>
+                  </span>
+                  <label className="flex items-center gap-2 text-xs">
+                    <Checkbox checked={plausibilidadeConfirmada} onCheckedChange={(v) => setPlausibilidadeConfirmada(!!v)} />
+                    Conferi peso, idade e unidade — os dados estão certos
+                  </label>
+                </div>
+              )}
             </div>
             )}
             {etapa === 1 && (
@@ -762,7 +781,7 @@ export default function CalculadoraPage() {
                     id="alergias"
                     value={alergias}
                     onChange={(e) => setAlergias(e.target.value)}
-                    placeholder="Ex.: penicilina, lidocaína, AINEs"
+                    placeholder="Ex.: penicilina, aspirina/AINE, metamizol, sulfito, lidocaína"
                   />
                 </div>
                 <div className="flex flex-col gap-2">
@@ -771,7 +790,7 @@ export default function CalculadoraPage() {
                     id="condicoes"
                     value={condicoes}
                     onChange={(e) => setCondicoes(e.target.value)}
-                    placeholder="Ex.: asma, insuficiência renal, úlcera péptica"
+                    placeholder="Ex.: cardiopatia, asma, dengue, diabetes, gravidez, G6PD"
                   />
                 </div>
                 <div className="flex flex-col gap-2">
@@ -780,23 +799,26 @@ export default function CalculadoraPage() {
                     id="medicamentosUso"
                     value={medicamentosUso}
                     onChange={(e) => setMedicamentosUso(e.target.value)}
-                    placeholder="Ex.: anticoagulante, corticoide"
+                    placeholder="Ex.: paracetamol, ibuprofeno, anticoagulante, corticoide"
                   />
                 </div>
-                {contraindicacaoEncontrada && (
-                  <div className="flex flex-col gap-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
-                    <span className="flex items-start gap-2">
-                      <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                      <span>
-                        Possível contraindicação: {contraindicacaoEncontrada}. Revise antes de calcular.
+                {bloqueiosSeguranca.map((b) => (
+                  <div key={b} className="flex items-start gap-2 rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                    <span>{b}</span>
+                  </div>
+                ))}
+                {alertasSeguranca.length > 0 && (
+                  <div className="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                    {alertasSeguranca.map((a) => (
+                      <span key={a} className="flex items-start gap-2">
+                        <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                        <span>{a}</span>
                       </span>
-                    </span>
+                    ))}
                     <label className="flex items-center gap-2 text-xs">
-                      <Checkbox
-                        checked={riscoConfirmado}
-                        onCheckedChange={(v) => setRiscoConfirmado(!!v)}
-                      />
-                      Revisei a condição clínica e confirmo o cálculo
+                      <Checkbox checked={riscoConfirmado} onCheckedChange={(v) => setRiscoConfirmado(!!v)} />
+                      Revisei os alertas e confirmo o cálculo
                     </label>
                   </div>
                 )}
@@ -915,7 +937,12 @@ export default function CalculadoraPage() {
                         {fmtNumero(m.doseMgKgPorDose.min)}–{fmtNumero(m.doseMgKgPorDose.max)} mg/kg/dose
                       </span>
                     ) : (
-                      <span className="mt-1 text-sm text-muted-foreground">Uso tópico</span>
+                      <span className="mt-1 text-sm text-muted-foreground">Uso tópico — orientação, sem cálculo</span>
+                    )}
+                    {m.idadeMinimaMeses !== undefined && idadeMeses < m.idadeMinimaMeses && (
+                      <span className="mt-1 rounded-full bg-destructive/10 px-2.5 py-1 text-xs font-semibold text-destructive">
+                        Não usar abaixo de {m.idadeMinimaMeses >= 12 ? `${fmtNumero(m.idadeMinimaMeses / 12)} anos` : `${m.idadeMinimaMeses} meses`} (bula)
+                      </span>
                     )}
                   </button>
                 );
@@ -931,8 +958,19 @@ export default function CalculadoraPage() {
               <div className="animate-fade-in flex flex-col gap-3">
                 <h3 className="text-lg font-bold">Apresentação</h3>
                 {topico ? (
-                  <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
-                    Medicamento de uso tópico. Não há cálculo sistêmico aplicável; confirme a posologia na bula.
+                  <div className="flex flex-col gap-2 rounded-2xl border border-primary/30 bg-primary/5 p-4">
+                    <p className="font-semibold">Orientação tópica — {med.nome}</p>
+                    <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-muted-foreground">
+                      {(med.orientacaoTopica ?? []).map((o) => (
+                        <li key={o}>{o}</li>
+                      ))}
+                    </ul>
+                    <p className="text-xs text-muted-foreground">Fonte: {med.fonte.descricao} · conferido em {new Date(`${med.fonte.conferidoEm}T12:00:00`).toLocaleDateString("pt-BR")}.</p>
+                    {med.idadeMinimaMeses !== undefined && idadeMeses < med.idadeMinimaMeses && (
+                      <p className="rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-sm font-medium text-destructive">
+                        Não usar nesta idade: abaixo de {fmtNumero(med.idadeMinimaMeses / 12)} anos.
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Apresentação">
@@ -946,6 +984,7 @@ export default function CalculadoraPage() {
                           aria-checked={selecionada}
                           onClick={() => {
                             setApId(a.id);
+                            if (a.frequenciaFixa) setDosesPorDia(String(a.frequenciaFixa));
                             setErroEtapa(null);
                           }}
                           className={`min-h-14 rounded-2xl border-2 px-5 py-3 text-base font-semibold transition-all ${
@@ -975,22 +1014,53 @@ export default function CalculadoraPage() {
                   </div>
                 ) : (
                   <>
+                    {med.id === "amoxicilina" && (
+                      <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Indicação">
+                        {[
+                          { valor: false, titulo: "Infecção odontogênica", desc: "40–50 mg/kg/dia em 2 doses, com controle da fonte." },
+                          { valor: true, titulo: "Profilaxia de endocardite", desc: "Dose única de 50 mg/kg (máx. 2 g), 30–60 min antes. Só alto risco (AHA)." },
+                        ].map((op) => (
+                          <button
+                            key={op.titulo}
+                            type="button"
+                            role="radio"
+                            aria-checked={profilaxia === op.valor}
+                            onClick={() => {
+                              setProfilaxia(op.valor);
+                              if (op.valor) { setDoseMgKg("50"); setDosesPorDia("1"); setDuracao("1"); }
+                              else { setDoseMgKg(""); setDosesPorDia("2"); setDuracao(""); }
+                            }}
+                            className={`rounded-2xl border-2 p-4 text-left transition-all ${profilaxia === op.valor ? "border-primary bg-primary/10 ring-2 ring-primary/30" : "border-border bg-card hover:border-primary/50"}`}
+                          >
+                            <span className="font-bold">{op.titulo}</span>
+                            <span className="mt-1 block text-sm text-muted-foreground">{op.desc}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {med.regime === "azitromicina" && (
+                      <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4 text-sm leading-relaxed">
+                        <p className="font-semibold">Esquema travado (bula)</p>
+                        <p className="text-muted-foreground">Dia 1: 10 mg/kg · Dias 2–5: 5 mg/kg/dia · Total 30 mg/kg, máx. 500 mg/dia. Não é 10 mg/kg por 5–7 dias.</p>
+                      </div>
+                    )}
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div className="flex flex-col gap-2">
-                        <Label>{anestesico ? "Dose (mg/kg)" : "Dose (mg/kg)"}</Label>
+                        <Label>{profilaxia ? "Dose única (mg/kg)" : "Dose (mg/kg)"}</Label>
                         <Input
                           type="number"
                           step="0.1"
                           min={med.doseMgKgPorDose.min > 0 ? med.doseMgKgPorDose.min : 0.1}
                           max={med.doseMgKgPorDose.max}
                           value={doseMgKg}
+                          disabled={profilaxia || med.regime === "azitromicina"}
                           onChange={(e) => setDoseMgKg(e.target.value)}
-                          placeholder={`${fmtNumero(med.doseMgKgPorDose.min)}-${fmtNumero(med.doseMgKgPorDose.max)}`}
+                          placeholder={`${fmtNumero(apresentacao?.doseMgKgPorDose?.min ?? med.doseMgKgPorDose.min)}-${fmtNumero(apresentacao?.doseMgKgPorDose?.max ?? med.doseMgKgPorDose.max)}`}
                           className={bloqueado ? "border-destructive focus-visible:ring-destructive" : ""}
                         />
-                        {!anestesico && med.doseMgKgPorDose.min < med.doseMgKgPorDose.max && (
+                        {!anestesico && !profilaxia && med.regime !== "azitromicina" && (apresentacao?.doseMgKgPorDose?.min ?? med.doseMgKgPorDose.min) < (apresentacao?.doseMgKgPorDose?.max ?? med.doseMgKgPorDose.max) && (
                           <div className="flex flex-wrap gap-2">
-                            {[med.doseMgKgPorDose.min, med.doseMgKgPorDose.max].map((v) => (
+                            {[apresentacao?.doseMgKgPorDose?.min ?? med.doseMgKgPorDose.min, apresentacao?.doseMgKgPorDose?.max ?? med.doseMgKgPorDose.max].map((v) => (
                               <button
                                 key={v}
                                 type="button"
@@ -1042,6 +1112,7 @@ export default function CalculadoraPage() {
                             min={med.frequenciaPorDia.min}
                             max={med.frequenciaPorDia.max}
                             value={dosesPorDia}
+                            disabled={profilaxia || med.regime === "azitromicina" || apresentacao?.frequenciaFixa !== undefined}
                             onChange={(e) => setDosesPorDia(e.target.value)}
                             placeholder={`${fmtNumero(med.frequenciaPorDia.min)}-${fmtNumero(med.frequenciaPorDia.max)}`}
                           />
@@ -1052,7 +1123,10 @@ export default function CalculadoraPage() {
                     {!anestesico && (
                       <div className="flex flex-col gap-2">
                         <Label>Duração (dias)</Label>
-                        <Input type="number" min={1} value={duracao} onChange={(e) => setDuracao(e.target.value)} placeholder="Ex.: 5" />
+                        <Input type="number" min={1} max={med.duracaoMaximaDias} value={duracao} disabled={profilaxia || med.regime === "azitromicina"} onChange={(e) => setDuracao(e.target.value)} placeholder="Ex.: 5" />
+                        {med.duracaoMaximaDias !== undefined && !profilaxia && (
+                          <p className="text-xs text-muted-foreground">Calculadora restringe a {med.duracaoMaximaDias} dia(s) neste fluxo.</p>
+                        )}
                       </div>
                     )}
 
@@ -1071,18 +1145,18 @@ export default function CalculadoraPage() {
                             <span className="font-medium text-foreground">
                               {med.vasoconstrictor.nome}
                             </span>
-                            {med.vasoconstrictor.doseMaxMg ? (
-                              limiteAnestesico?.vasoconstrictor ? (
+                            {limiteAnestesico?.vasoconstrictor ? (
+                              limiteAnestesico.vasoconstrictor.mgMaximo !== null ? (
                                 <>
-                                  {" "}· limite {fmtNumero(limiteAnestesico.vasoconstrictor.mgMaximo)} mg
-                                  por procedimento · até {limiteAnestesico.vasoconstrictor.tubetes}{" "}
-                                  tubete(s)
+                                  {" "}· limite {fmtNumero(limiteAnestesico.vasoconstrictor.mgMaximo)}{" "}
+                                  {limiteAnestesico.vasoconstrictor.unidade} por procedimento
+                                  {limiteAnestesico.vasoconstrictor.riscoCardiovascular ? " (teto reduzido: cardiopatia/ASA III–IV)" : ""}
                                 </>
                               ) : (
-                                <> · informe o peso para ver o limite por procedimento</>
+                                <> · {fmtNumero(limiteAnestesico.vasoconstrictor.mgPorTubete)} {limiteAnestesico.vasoconstrictor.unidade}/tubete; teto só em ASA III–IV (0,27 UI)</>
                               )
                             ) : (
-                              <> · limite de vasoconstritor não calculado</>
+                              <> · informe o peso para ver o limite por procedimento</>
                             )}
                           </div>
                         )}
@@ -1127,14 +1201,16 @@ export default function CalculadoraPage() {
                         </>
                       ) : (
                         <>
-                          Faixa recomendada: {fmtNumero(med.doseMgKgPorDose.min)}-
-                          {fmtNumero(med.doseMgKgPorDose.max)} mg/kg/dose · máx.{" "}
+                          Faixa recomendada: {fmtNumero(apresentacao?.doseMgKgPorDose?.min ?? med.doseMgKgPorDose.min)}-
+                          {fmtNumero(apresentacao?.doseMgKgPorDose?.max ?? med.doseMgKgPorDose.max)} mg/kg/dose · máx.{" "}
                           {fmtNumero(med.doseMaxMgKgPorDia)} mg/kg/dia
                           {med.doseMaxMgPorDia ? ` · máx. absoluto ${fmtNumero(med.doseMaxMgPorDia)} mg/dia` : ""}
                         </>
                       )}
                       <br />
                       Contraindicações: {med.contraindicacoes.join("; ")}
+                      <br />
+                      Fonte: {med.fonte.descricao} · conferido em {new Date(`${med.fonte.conferidoEm}T12:00:00`).toLocaleDateString("pt-BR")}
                     </div>
                   </>
                 )}
@@ -1148,24 +1224,23 @@ export default function CalculadoraPage() {
                 {medicamentosUso.trim() && <p>Em uso: {medicamentosUso.trim()}</p>}
               </div>
             )}
-            {alergiaCritica && (
-              <div className="flex items-start gap-2 rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
+            {bloqueiosSeguranca.map((b) => (
+              <div key={b} className="flex items-start gap-2 rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                <span>Alergia registrada ao princípio ativo. Cálculo bloqueado por segurança.</span>
+                <span>{b}</span>
               </div>
-            )}
-            {contraindicacaoEncontrada && (
-              <div className="flex flex-col gap-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
-                <span className="flex items-start gap-2">
-                  <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                  <span>Possível contraindicação: {contraindicacaoEncontrada}.</span>
-                </span>
+            ))}
+            {alertasSeguranca.length > 0 && (
+              <div className="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                {alertasSeguranca.map((a) => (
+                  <span key={a} className="flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                    <span>{a}</span>
+                  </span>
+                ))}
                 <label className="flex items-center gap-2 text-xs">
-                  <Checkbox
-                    checked={riscoConfirmado}
-                    onCheckedChange={(v) => setRiscoConfirmado(!!v)}
-                  />
-                  Revisei a condição clínica e confirmo o cálculo
+                  <Checkbox checked={riscoConfirmado} onCheckedChange={(v) => setRiscoConfirmado(!!v)} />
+                  Revisei os alertas e confirmo o cálculo
                 </label>
               </div>
             )}
@@ -1208,9 +1283,15 @@ export default function CalculadoraPage() {
                 <CheckCircle2 className="size-5" /> Cálculo concluído e salvo no histórico
               </p>
               <p className="mt-2 text-lg">
-                <strong>{nome.trim() || "Paciente"}</strong> · {med?.nome} · {fmtNumero(resultado.mgPorDose)} mg ·{" "}
-                {fmtNumero(resultado.mlPorDose)} mL
-                {anestesico ? ` · até ${tubetesCalculados} tubete(s)` : ""}
+                <strong>{nome.trim() || "Paciente"}</strong> · {med?.nome} · {fmtNumero(resultado.mgPorDose)} mg
+                {resultado.comprimidosPorDose
+                  ? ` · ${fmtNumero(resultado.comprimidosPorDose)} comprimido(s)`
+                  : ` · ${fmtNumero(resultado.mlPorDose)} mL`}
+                {anestesico
+                  ? limiteAnestesico?.tubeteParcial
+                    ? ` · menos de 1 tubete (máx. ${fmtNumero(limiteAnestesico.mlMaximo)} mL)`
+                    : ` · até ${tubetesCalculados} tubete(s)`
+                  : ""}
               </p>
               <div className="mt-3 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
                 <strong>Conferência profissional obrigatória:</strong> verifique a condição clínica, a dose
@@ -1238,11 +1319,16 @@ export default function CalculadoraPage() {
                 {anestesico ? (
                   <>
                     <div className="rounded-2xl border border-primary/30 bg-primary/5 p-4">
-                      <p className="text-xs font-medium text-muted-foreground">Tubetes que podem ser aplicados</p>
-                      <p className="mt-1 text-4xl font-bold tabular-nums">{tubetesCalculados}</p>
+                      <p className="text-xs font-medium text-muted-foreground">
+                        {limiteAnestesico?.tubeteParcial ? "Volume máximo utilizável (menos de 1 tubete)" : "Tubetes que podem ser aplicados"}
+                      </p>
+                      <p className="mt-1 text-4xl font-bold tabular-nums">
+                        {limiteAnestesico?.tubeteParcial ? `${fmtNumero(limiteAnestesico.mlMaximo)} mL` : tubetesCalculados}
+                      </p>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        tubete(s) de 1,8 mL · cada tubete contém{" "}
-                        {apresentacao ? fmtNumero(apresentacao.concentracaoMgMl * 1.8) : "-"} mg
+                        {limiteAnestesico?.tubeteParcial
+                          ? `Não aplicar tubete inteiro: o limite é ${fmtNumero(limiteAnestesico.mgMaximo)} mg.`
+                          : `tubete(s) de 1,8 mL · cada tubete contém ${apresentacao ? fmtNumero(apresentacao.concentracaoMgMl * 1.8) : "-"} mg`}
                       </p>
                     </div>
                     <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -1289,6 +1375,27 @@ export default function CalculadoraPage() {
                   </div>
                 )}
 
+                {!anestesico && (resultado.esquema || resultado.gotasPorDose || resultado.comprimidosPorDose || resultado.mlPraticoPorDose || resultado.frascosEstimados) && (
+                  <div className="mt-3 flex flex-col gap-2 rounded-2xl border border-primary/25 bg-primary/5 p-4 text-sm">
+                    {resultado.esquema?.map((e) => (
+                      <p key={e.rotulo}><strong>{e.rotulo}:</strong> {fmtNumero(e.mg)} mg ({fmtNumero(e.ml)} mL)</p>
+                    ))}
+                    {resultado.gotasPorDose ? <p><strong>Gotas por dose:</strong> cerca de {resultado.gotasPorDose} gotas — confira o gotejador do produto (varia por fabricante).</p> : null}
+                    {resultado.comprimidosPorDose ? <p><strong>Comprimidos por dose:</strong> {fmtNumero(resultado.comprimidosPorDose)} — fração só se o comprimido for sulcado e a bula permitir partir.</p> : null}
+                    {resultado.mlPraticoPorDose ? <p><strong>Volume prático:</strong> {fmtNumero(resultado.mlPraticoPorDose)} mL na seringa dosadora (não usar colher de cozinha).</p> : null}
+                    {resultado.frascosEstimados ? <p><strong>Embalagens estimadas:</strong> {resultado.frascosEstimados} frasco(s) — confirme o volume da embalagem.</p> : null}
+                  </div>
+                )}
+                {resultado.alertas.length > 0 && (
+                  <div className="mt-3 flex flex-col gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                    {resultado.alertas.map((a) => (
+                      <p key={a} className="flex items-start gap-2">
+                        <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                        <span>{a}</span>
+                      </p>
+                    ))}
+                  </div>
+                )}
                 {volumeAlto && (
                   <div className="mt-4 flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0" />
@@ -1346,12 +1453,18 @@ export default function CalculadoraPage() {
                 <div className="mt-4 rounded-2xl border border-border/70 bg-muted/30 p-4 text-xs text-muted-foreground">
                   <p className="mb-1 font-semibold text-foreground">Como foi calculado</p>
                   <p>1. mg = {fmtNumero(Number(doseMgKg))} mg/kg × {fmtNumero(Number(peso))} kg = {fmtNumero(resultado.mgPorDose)} mg</p>
-                  <p>2. mL = {fmtNumero(resultado.mgPorDose)} mg ÷ {apresentacao ? fmtNumero(apresentacao.concentracaoMgMl) : "—"} mg/mL = {fmtNumero(resultado.mlPorDose)} mL</p>
+                  {resultado.comprimidosPorDose ? (
+                    <p>2. Comprimidos = {fmtNumero(resultado.mgPorDose)} mg ÷ {apresentacao ? fmtNumero(apresentacao.concentracaoMgMl) : "—"} mg/comp = {fmtNumero(resultado.comprimidosPorDose)} comprimido(s)</p>
+                  ) : (
+                    <p>2. mL = {fmtNumero(resultado.mgPorDose)} mg ÷ {apresentacao ? fmtNumero(apresentacao.concentracaoMgMl) : "—"} mg/mL = {fmtNumero(resultado.mlPorDose)} mL</p>
+                  )}
                   {anestesico ? (
                     <>
                       <p>
-                        3. Tubetes = {fmtNumero(resultado.mlPorDose)} mL ÷ 1,8 mL = {tubetesCalculados}{" "}
-                        (arredondado para baixo)
+                        3. Tubetes = {fmtNumero(resultado.mlPorDose)} mL ÷ 1,8 mL ={" "}
+                        {limiteAnestesico?.tubeteParcial
+                          ? `menos de 1 tubete inteiro — usar no máximo ${fmtNumero(limiteAnestesico.mlMaximo)} mL`
+                          : `${tubetesCalculados} (arredondado para baixo)`}
                       </p>
                       {textoVasoconstritor && <p>4. {textoVasoconstritor}</p>}
                     </>
@@ -1426,7 +1539,9 @@ export default function CalculadoraPage() {
             disabled={etapa === 2 && subEtapa === 2 && (bloqueado || excedeProcedimento || pesoBloqueado || alergiaCritica || topico)}
             className="ml-auto h-14 flex-1 rounded-2xl text-base font-bold sm:max-w-xs"
           >
-            {etapa === 2 && subEtapa === 2 ? (
+            {etapa === 2 && subEtapa === 1 && topico ? (
+              <>Concluir orientação</>
+            ) : etapa === 2 && subEtapa === 2 ? (
               <>
                 <CalculatorIcon data-icon="inline-start" />
                 Calcular e salvar

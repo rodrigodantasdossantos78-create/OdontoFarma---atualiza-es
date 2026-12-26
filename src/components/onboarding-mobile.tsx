@@ -27,13 +27,14 @@ import { travarRolagem } from "@/lib/scroll-lock";
 const BLUE_CARD = "#0072CE";
 const BLUE_DEEP = "#005BA3";
 const BLUE_LIGHT = "#0A8AEC";
-const BLUE_ICON_BG = "#0B2A44";
+const BLUE_ICON_BG = "color-mix(in oklab, #0072CE 16%, var(--card))";
 const BLUE_ICON_TEXT = "#38A8FF";
-const BG = "#121212";
-const SURFACE = "#1B1B1C";
-const SURFACE_BORDER = "#2C2C2E";
-const TEXT = "#F4F4F5";
-const MUTED = "#A1A1AA";
+// Tokens do tema do app: o onboarding acompanha claro/escuro.
+const BG = "var(--background)";
+const SURFACE = "var(--card)";
+const SURFACE_BORDER = "var(--border)";
+const TEXT = "var(--foreground)";
+const MUTED = "var(--muted-foreground)";
 const WHITE = "#FFFFFF";
 
 const TOTAL = 7;
@@ -144,7 +145,7 @@ function Mascote({ size = 210 }: { size?: number }) {
 
 function BolhaTitulo({ title, hint }: { title: string; hint?: string }) {
   return (
-    <div className="flex items-center gap-2 px-5 pt-5 pb-4">
+    <div className="flex items-center gap-2 px-5 pt-5 pb-4 md:px-10">
       <Mascote size={84} />
       <div
         className="relative flex-1 p-3.5"
@@ -226,7 +227,6 @@ export function OnboardingMobile() {
     let cancelled = false;
     let timer: number | undefined;
     const abrir = () => {
-      if (!window.matchMedia("(max-width: 767px)").matches) return;
       const saved = lerOnboardingMobile();
       if (saved) setAnswers(saved.answers);
       setStep(0);
@@ -240,7 +240,6 @@ export function OnboardingMobile() {
       // Privacidade, termos e cookies primeiro; onboarding só depois.
       cancelarConsentimento = aguardarConsentimento(() => {
       timer = window.setTimeout(async () => {
-        if (!window.matchMedia("(max-width: 767px)").matches) return;
         const remoto = await carregarOnboardingMobileDoSupabase();
         if (cancelled) return;
         if (remoto) {
@@ -339,13 +338,62 @@ export function OnboardingMobile() {
       role="dialog"
       aria-modal="true"
       aria-label="Onboarding OdontoFarma"
-      className="fixed inset-0 z-[100] overflow-hidden md:hidden"
-      style={{ background: BG, color: TEXT, fontFamily: "var(--font-sans)" }}
+      className="fixed inset-0 z-[100] overflow-hidden md:flex md:items-center md:justify-center md:bg-muted/60 md:p-6"
+      style={{ color: TEXT, fontFamily: "var(--font-sans)" }}
     >
-      {isSplash ? (
-        <div className="flex h-full flex-col px-5 pt-5 pb-8" style={{ background: BG }}>
+      <div
+        className="h-full w-full md:grid md:h-[min(780px,calc(100dvh-3rem))] md:max-w-6xl md:grid-cols-[minmax(300px,400px)_1fr] md:overflow-hidden md:rounded-[28px] md:border md:shadow-2xl"
+        style={{ background: BG, borderColor: SURFACE_BORDER }}
+      >
+        {/* Ilustração lateral (só computador, layout horizontal) */}
+        <aside
+          aria-hidden="true"
+          className="relative hidden flex-col overflow-hidden px-8 py-10 md:flex"
+          style={{ background: BLUE_CARD, color: WHITE }}
+        >
           <div
-            className="relative flex flex-col items-center overflow-hidden px-6 pt-8"
+            style={{
+              position: "absolute",
+              top: -70,
+              right: -50,
+              width: 240,
+              height: 240,
+              borderRadius: "50%",
+              background: WHITE,
+              opacity: 0.08,
+            }}
+          />
+          <div
+            style={{
+              position: "absolute",
+              bottom: 90,
+              left: -50,
+              width: 150,
+              height: 150,
+              borderRadius: "50%",
+              background: WHITE,
+              opacity: 0.08,
+            }}
+          />
+          <div className="relative" style={{ fontSize: 17, fontWeight: 700 }}>
+            OdontoFarma
+          </div>
+          <div className="relative mt-0.5" style={{ fontSize: 14, fontWeight: 500 }}>
+            Farmacologia odontopediátrica
+          </div>
+          <div className="relative flex flex-1 items-center justify-center py-6">
+            <Mascote size={250} />
+          </div>
+          <p className="relative" style={{ fontSize: 15, lineHeight: 1.5, fontWeight: 500 }}>
+            Login com a conta Google obrigatório. Cálculos, receitas e progresso do
+            Aprender ficam salvos na sua conta — continue em qualquer aparelho.
+          </p>
+        </aside>
+        <div className="relative h-full min-h-0 min-w-0">
+      {isSplash ? (
+        <div className="flex h-full flex-col px-5 pt-5 pb-8 md:justify-center md:px-14 md:py-10" style={{ background: BG }}>
+          <div
+            className="relative flex flex-col items-center overflow-hidden px-6 pt-8 md:hidden"
             style={{ borderRadius: 28, background: BLUE_CARD, height: "48%" }}
           >
             <div
@@ -389,8 +437,9 @@ export function OnboardingMobile() {
           </h1>
           <p className="mx-1" style={{ fontSize: 16, lineHeight: 1.45, fontWeight: 500, color: MUTED }}>
             Responda 6 perguntas rápidas para nos ajudar a melhorar o app. Leva menos de 1 minuto.
+            O login com a conta Google é obrigatório e seus dados ficam salvos na conta.
           </p>
-          <div className="flex-1" />
+          <div className="flex-1 md:hidden" />
           <button
             type="button"
             onClick={() => setStep(1)}
@@ -431,7 +480,7 @@ export function OnboardingMobile() {
 
       {isQuestion && pergunta ? (
         <div className="flex h-full flex-col" style={{ background: BG }}>
-          <div className="flex items-center gap-3.5 px-5 pt-12">
+          <div className="flex items-center gap-3.5 px-5 pt-12 md:px-10 md:pt-8">
             <BotaoVoltar onClick={voltar} />
             <div
               className="h-3.5 flex-1 overflow-hidden rounded-full"
@@ -456,20 +505,24 @@ export function OnboardingMobile() {
 
           {pergunta.notice ? (
             <div
-              className="mx-5 mb-3.5 flex gap-3 p-4"
-              style={{ border: "1px solid #5A3A1A", borderRadius: 18, background: "#2A1A10" }}
+              className="mx-5 mb-3.5 flex gap-3 p-4 md:col-span-2 md:mx-10"
+              style={{
+                border: "1px solid color-mix(in oklab, #F59E0B 55%, var(--border))",
+                borderRadius: 18,
+                background: "color-mix(in oklab, #F59E0B 12%, var(--card))",
+              }}
             >
-              <ShieldAlert className="mt-0.5 size-6 shrink-0" style={{ color: "#FBBF24" }} />
+              <ShieldAlert className="mt-0.5 size-6 shrink-0 text-amber-600 dark:text-amber-400" />
               <div>
-                <div style={{ fontSize: 16, fontWeight: 700, color: "#FBBF24" }}>Aviso de segurança</div>
-                <div className="mt-1" style={{ fontSize: 15, lineHeight: 1.45, fontWeight: 500, color: "#FBBF24" }}>
+                <div className="text-amber-800 dark:text-amber-300" style={{ fontSize: 16, fontWeight: 700 }}>Aviso de segurança</div>
+                <div className="mt-1 text-amber-800 dark:text-amber-200" style={{ fontSize: 15, lineHeight: 1.45, fontWeight: 500 }}>
                   Dados farmacológicos são de referência educacional. Valide com fontes oficiais antes de prescrever e não utilize doses não validadas em prescrições reais. O login com a conta Google é obrigatório: cálculos, receitas e progresso ficam salvos na sua conta, não só neste aparelho.
                 </div>
               </div>
             </div>
           ) : null}
 
-          <div ref={scrollRef} className="flex flex-1 flex-col gap-2.5 overflow-y-auto px-5 pt-0 pb-4">
+          <div ref={scrollRef} className="flex flex-1 flex-col gap-2.5 overflow-y-auto px-5 pt-0 pb-4 md:grid md:grid-cols-2 md:content-start md:px-10">
             {pergunta.options.map((op) => {
               const sel = selecionado(pergunta, op.id);
               const border = sel ? BLUE_LIGHT : SURFACE_BORDER;
@@ -480,7 +533,7 @@ export function OnboardingMobile() {
                   type="button"
                   onClick={() => selecionar(pergunta, op.id)}
                   aria-pressed={sel}
-                  className="flex w-full cursor-pointer items-center gap-3.5 px-4 py-3 text-left"
+                  className={cn("flex w-full cursor-pointer items-center gap-3.5 px-4 py-3 text-left", pergunta.key === "ack" && "md:col-span-2")}
                   style={{
                     minHeight: 62,
                     borderRadius: 16,
@@ -531,7 +584,7 @@ export function OnboardingMobile() {
             })}
           </div>
 
-          <div className="border-t px-5 pt-4 pb-6" style={{ borderColor: SURFACE_BORDER, background: BG }}>
+          <div className="border-t px-5 pt-4 pb-6 md:px-10" style={{ borderColor: SURFACE_BORDER, background: BG }}>
             <button
               type="button"
               onClick={continuar}
@@ -555,12 +608,12 @@ export function OnboardingMobile() {
       ) : null}
 
       {isHub ? (
-        <div className="flex h-full flex-col" style={{ background: BG }}>
-          <div className="pt-12">
+        <div className="flex h-full flex-col md:justify-center" style={{ background: BG }}>
+          <div className="pt-12 md:px-5 md:pt-8">
             <BotaoVoltar onClick={voltar} />
           </div>
           <BolhaTitulo title="Obrigado pelas respostas! O que você quer fazer agora?" />
-          <div className="flex flex-col gap-3 px-5 pt-1">
+          <div className="flex flex-col gap-3 px-5 pt-1 md:px-10">
             <Link
               href="/tcc"
               onClick={() => concluir(answers, "respondido")}
@@ -637,6 +690,8 @@ export function OnboardingMobile() {
           </div>
         </div>
       ) : null}
+        </div>
+      </div>
     </div>
   );
 }

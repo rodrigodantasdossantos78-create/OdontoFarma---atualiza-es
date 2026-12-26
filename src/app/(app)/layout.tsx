@@ -15,7 +15,6 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { AppSidebar } from "@/components/layout/app-sidebar";
-import { Onboarding } from "@/components/onboarding";
 import { OnboardingMobile } from "@/components/onboarding-mobile";
 import { ConsentGate } from "@/components/consent-gate";
 import { ProductTour, TOUR_MENU_EVENT } from "@/components/product-tour";
@@ -137,7 +136,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </div>
 
       <ProductTour />
-      <Onboarding />
+      {/* Questionário de primeiro acesso: celular na vertical,
+          computador na horizontal (mesmo fluxo, layout largo). */}
       <OnboardingMobile />
       <ConsentGate />
     </div>

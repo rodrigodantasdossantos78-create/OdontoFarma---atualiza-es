@@ -5,7 +5,6 @@ import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import {
-  ONBOARDING_DESKTOP_KEY,
   ONBOARDING_DONE_EVENT,
   ONBOARDING_MOBILE_DONE_EVENT,
   ONBOARDING_MOBILE_KEY,
@@ -84,11 +83,11 @@ function ehMovel() {
 }
 
 function onboardingConcluido() {
-  const mobile = window.matchMedia("(max-width: 767px)").matches;
+  // O questionário é o mesmo no celular e no computador; a chave antiga
+  // do dialog de desktop conta como legado, mas quem decide é o
+  // questionário (respondido/pulado, local ou vindo da conta).
   try {
-    return Boolean(
-      window.localStorage.getItem(mobile ? ONBOARDING_MOBILE_KEY : ONBOARDING_DESKTOP_KEY)
-    );
+    return Boolean(window.localStorage.getItem(ONBOARDING_MOBILE_KEY));
   } catch {
     return true;
   }
@@ -135,13 +134,24 @@ export function ProductTour() {
         setAtivo(true);
       });
     };
+    // Fim do onboarding só abre o tour na primeira vez: quem já fez o
+    // tour (ex.: respondeu o questionário agora no computador) não o
+    // revê sem pedir. "Rever tutorial" usa TOUR_EVENT e sempre abre.
+    const iniciarAposOnboarding = () => {
+      try {
+        if (window.localStorage.getItem(TOUR_KEY)) return;
+      } catch {
+        // sem armazenamento: segue e abre
+      }
+      iniciar();
+    };
     window.addEventListener(TOUR_EVENT, iniciar);
-    window.addEventListener(ONBOARDING_DONE_EVENT, iniciar);
-    window.addEventListener(ONBOARDING_MOBILE_DONE_EVENT, iniciar);
+    window.addEventListener(ONBOARDING_DONE_EVENT, iniciarAposOnboarding);
+    window.addEventListener(ONBOARDING_MOBILE_DONE_EVENT, iniciarAposOnboarding);
     return () => {
       window.removeEventListener(TOUR_EVENT, iniciar);
-      window.removeEventListener(ONBOARDING_DONE_EVENT, iniciar);
-      window.removeEventListener(ONBOARDING_MOBILE_DONE_EVENT, iniciar);
+      window.removeEventListener(ONBOARDING_DONE_EVENT, iniciarAposOnboarding);
+      window.removeEventListener(ONBOARDING_MOBILE_DONE_EVENT, iniciarAposOnboarding);
     };
   }, []);
 

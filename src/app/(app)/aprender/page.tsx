@@ -260,7 +260,7 @@ export default function AprenderPage() {
     <>
       {/* Janela de conclusão com comemoração */}
       <Dialog open={!!concluida} onOpenChange={() => {}}>
-        <DialogContent className="sm:max-w-md" showCloseButton={false}>
+        <DialogContent className="sm:max-w-lg" showCloseButton={false}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Trophy className="size-6 text-amber-400" />
@@ -312,7 +312,7 @@ export default function AprenderPage() {
 
       {/* Janela ao tentar sair no meio */}
       <Dialog open={!!querSair} onOpenChange={(aberto) => !aberto && setQuerSair(null)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Heart className="size-6 text-rose-400" />
@@ -345,6 +345,7 @@ export default function AprenderPage() {
       <Button
         variant="ghost"
         size="icon"
+        className="size-11 shrink-0"
         aria-label="Sair da lição"
         onClick={() => pedirSair()}
       >
@@ -375,7 +376,7 @@ export default function AprenderPage() {
   if (etapaAtual?.tipo === "explicacao" && pagina) {
     const progressoPct = ((indice + 1) / totalPassos) * 100;
     return (
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 lg:max-w-5xl lg:gap-8 xl:max-w-6xl">
         {concluida && <Confetes />}
         {cabecalhoEtapa("Progresso da explicação", progressoPct)}
 
@@ -384,20 +385,20 @@ export default function AprenderPage() {
             <BookOpen className="size-4 text-primary" />
             Explicação · {etapaAtual.titulo} · Página {indice + 1} de {totalPassos}
           </p>
-          <h1 className="mt-2 text-xl font-semibold leading-snug">{pagina.titulo}</h1>
+          <h1 className="mt-2 text-xl font-semibold leading-snug sm:text-2xl lg:text-3xl">{pagina.titulo}</h1>
         </div>
 
         <Card>
-          <CardContent className="flex flex-col gap-4 p-5">
+          <CardContent className="flex flex-col gap-4 p-5 sm:p-6 lg:gap-5 lg:p-8">
             {pagina.paragrafos.map((paragrafo, i) => (
-              <p key={i} className="leading-relaxed text-muted-foreground">
+              <p key={i} className="leading-relaxed text-muted-foreground lg:text-lg lg:leading-8">
                 {paragrafo}
               </p>
             ))}
             {pagina.itens && (
               <ul className="flex flex-col gap-2">
                 {pagina.itens.map((item, i) => (
-                  <li key={i} className="flex items-start gap-2 leading-relaxed">
+                  <li key={i} className="flex items-start gap-2 leading-relaxed lg:text-lg lg:leading-8">
                     <ListChecks className="mt-0.5 size-5 shrink-0 text-primary" />
                     <span>{item}</span>
                   </li>
@@ -407,7 +408,7 @@ export default function AprenderPage() {
             {pagina.destaque && (
               <div className="flex items-start gap-2 rounded-2xl border border-primary/30 bg-primary/10 p-4">
                 <Lightbulb className="mt-0.5 size-5 shrink-0 text-primary" />
-                <p className="font-medium leading-relaxed">{pagina.destaque}</p>
+                <p className="font-medium leading-relaxed lg:text-lg">{pagina.destaque}</p>
               </div>
             )}
           </CardContent>
@@ -438,7 +439,7 @@ export default function AprenderPage() {
     const progressoPct =
       ((indice + (verificado !== null ? 1 : 0)) / totalPassos) * 100;
     return (
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 lg:max-w-5xl lg:gap-8 xl:max-w-6xl">
         {concluida && <Confetes />}
         {cabecalhoEtapa("Progresso da lição", progressoPct, acertos * 10)}
 
@@ -447,7 +448,7 @@ export default function AprenderPage() {
             <PencilLine className="size-4 text-primary" />
             Exercícios · {etapaAtual.titulo} · Exercício {indice + 1} de {totalPassos}
           </p>
-          <h1 className="mt-2 text-xl font-semibold leading-snug">{exercicio.pergunta}</h1>
+          <h1 className="mt-2 text-xl font-semibold leading-snug sm:text-2xl lg:text-3xl">{exercicio.pergunta}</h1>
         </div>
 
         {exercicio.tipo === "completar" ? (
@@ -462,14 +463,14 @@ export default function AprenderPage() {
               }}
               placeholder="Sua resposta"
               aria-label="Sua resposta"
-              className="max-w-48 text-lg"
+              className="h-14 w-full max-w-xs text-xl"
             />
             {exercicio.unidade && (
               <span className="text-muted-foreground">{exercicio.unidade}</span>
             )}
           </div>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="grid gap-3 lg:grid-cols-2 lg:gap-4">
             {exercicio.opcoes?.map((opcao, i) => {
               const escolhida = selecionada === i;
               const correta = exercicio.respostaIndice === i;
@@ -489,7 +490,7 @@ export default function AprenderPage() {
                   type="button"
                   disabled={verificado !== null}
                   onClick={() => setSelecionada(i)}
-                  className={`flex items-center justify-between rounded-2xl border-2 px-4 py-3 text-left font-medium transition ${estilo}`}
+                  className={`flex min-h-14 items-center justify-between gap-3 rounded-2xl border-2 px-4 py-3 text-left font-medium transition sm:px-5 lg:px-6 lg:py-5 lg:text-lg ${estilo}`}
                 >
                   {opcao}
                   {verificado !== null && correta && <Check className="size-5 text-emerald-400" />}
@@ -504,7 +505,7 @@ export default function AprenderPage() {
 
         {verificado !== null && (
           <div
-            className={`rounded-2xl border p-4 ${
+            className={`rounded-2xl border p-4 sm:p-5 lg:p-6 ${
               verificado
                 ? "border-emerald-500/40 bg-emerald-500/10"
                 : "border-amber-500/40 bg-amber-500/10"
@@ -514,7 +515,7 @@ export default function AprenderPage() {
             <p className="font-semibold">
               {verificado ? "Isso aí, acertou! 🎉" : "Quase! Olha só:"}
             </p>
-            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground lg:text-base">
               {exercicio.tipo === "completar" && !verificado
                 ? `Resposta: ${fmtNumero(exercicio.respostaNumero ?? 0)} ${exercicio.unidade ?? ""}. `
                 : ""}
@@ -544,13 +545,13 @@ export default function AprenderPage() {
   // ---------- Mapa da trilha ----------
   let indiceGlobal = -1;
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 lg:max-w-5xl lg:gap-8 xl:max-w-6xl">
       <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold">
-          <Sparkles className="size-6 text-primary" />
+        <h1 className="flex items-center gap-2 text-2xl font-bold sm:text-3xl lg:text-4xl">
+          <Sparkles className="size-6 text-primary lg:size-8" />
           Aprender
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-2 max-w-4xl text-sm leading-relaxed text-muted-foreground sm:text-base lg:text-lg">
           Por que a conta certa importa em odontopediatria, como fazer a conta de
           medicamento e de anestésico e o checklist antes, durante e depois. Cada unidade
           tem uma parte só de explicação e partes só de exercícios — conclua uma etapa para
@@ -558,50 +559,49 @@ export default function AprenderPage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:gap-6">
         <Card className="surface-hover">
-          <CardContent className="p-4 text-center">
-            <p className="flex items-center justify-center gap-1 text-xl font-bold">
+          <CardContent className="p-4 text-center sm:p-6 lg:p-8">
+            <p className="flex items-center justify-center gap-2 text-2xl font-bold sm:text-3xl lg:text-4xl">
               <Star className="size-5 text-primary" />
               {carregado ? progresso.xp : "—"}
             </p>
-            <p className="text-xs text-muted-foreground">XP total</p>
+            <p className="mt-1 text-xs text-muted-foreground sm:text-sm">XP total</p>
           </CardContent>
         </Card>
         <Card className="surface-hover">
-          <CardContent className="p-4 text-center">
-            <p className="flex items-center justify-center gap-1 text-xl font-bold">
+          <CardContent className="p-4 text-center sm:p-6 lg:p-8">
+            <p className="flex items-center justify-center gap-2 text-2xl font-bold sm:text-3xl lg:text-4xl">
               <Trophy className="size-5 text-emerald-400" />
               {carregado ? `${totalConcluidas}/${ETAPAS.length}` : "—"}
             </p>
-            <p className="text-xs text-muted-foreground">lições concluídas</p>
+            <p className="mt-1 text-xs text-muted-foreground sm:text-sm">lições concluídas</p>
           </CardContent>
         </Card>
       </div>
 
       {TRILHA.map((unidade) => (
-        <section key={unidade.id} className="flex flex-col gap-3">
+        <section key={unidade.id} className="flex flex-col gap-3 lg:gap-5">
           <Card className="border-primary/30 bg-primary/5">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">{unidade.titulo}</CardTitle>
+            <CardHeader className="pb-2 sm:px-6 lg:px-8 lg:pt-6">
+              <CardTitle className="text-base sm:text-lg lg:text-xl">{unidade.titulo}</CardTitle>
             </CardHeader>
-            <CardContent className="pt-0 text-sm text-muted-foreground">
+            <CardContent className="pt-0 text-sm text-muted-foreground sm:px-6 lg:px-8 lg:pb-6 lg:text-base">
               {unidade.descricao}
             </CardContent>
           </Card>
-          <ol className="flex flex-col items-center gap-3 py-2">
+          <ol className="flex flex-col items-center gap-3 py-2 lg:gap-5 lg:py-4">
             {unidade.etapas.map((etapa, i) => {
               indiceGlobal += 1;
               const indiceDaEtapa = indiceGlobal;
               const feita = !!progresso.concluidas[etapa.id];
               const liberada = carregado && etapaLiberada(progresso, indiceDaEtapa);
-              const deslocamento = [0, 56, 0, -56][i % 4];
+              const deslocamento = ["translate-x-0", "translate-x-8 sm:translate-x-14 lg:translate-x-28", "translate-x-0", "-translate-x-8 sm:-translate-x-14 lg:-translate-x-28"][i % 4];
               const explicacao = etapa.tipo === "explicacao";
               return (
                 <li
                   key={etapa.id}
-                  className="flex w-full max-w-sm items-center gap-3"
-                  style={{ transform: `translateX(${deslocamento}px)` }}
+                  className={`flex w-full max-w-[calc(100%-4rem)] items-center gap-3 sm:max-w-md sm:gap-4 lg:max-w-xl ${deslocamento}`}
                 >
                   <button
                     type="button"
@@ -614,7 +614,7 @@ export default function AprenderPage() {
                           ? `Começar ${explicacao ? "explicação" : "lição"} ${etapa.titulo}`
                           : `Etapa bloqueada: ${etapa.titulo}`
                     }
-                    className={`flex size-16 shrink-0 items-center justify-center rounded-full border-b-4 transition ${
+                    className={`flex size-16 shrink-0 items-center justify-center rounded-full border-b-4 transition sm:size-[4.5rem] lg:size-20 ${
                       feita
                         ? "border-emerald-700 bg-emerald-500 text-white hover:bg-emerald-400"
                         : liberada
@@ -625,13 +625,13 @@ export default function AprenderPage() {
                     }`}
                   >
                     {feita ? (
-                      <Check className="size-7" />
+                      <Check className="size-7 lg:size-9" />
                     ) : !liberada ? (
-                      <Lock className="size-6" />
+                      <Lock className="size-6 lg:size-8" />
                     ) : explicacao ? (
-                      <BookOpen className="size-7" />
+                      <BookOpen className="size-7 lg:size-9" />
                     ) : (
-                      <PencilLine className="size-7" />
+                      <PencilLine className="size-7 lg:size-9" />
                     )}
                   </button>
                   <div className="min-w-0">
@@ -643,8 +643,8 @@ export default function AprenderPage() {
                       )}
                       {explicacao ? "Explicação" : "Exercícios"}
                     </Badge>
-                    <p className="font-semibold leading-tight">{etapa.titulo}</p>
-                    <p className="text-xs leading-snug text-muted-foreground">
+                    <p className="font-semibold leading-tight sm:text-lg lg:text-xl">{etapa.titulo}</p>
+                    <p className="text-xs leading-snug text-muted-foreground sm:text-sm lg:text-base">
                       {etapa.descricao}
                     </p>
                     {feita && (

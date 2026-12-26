@@ -29,7 +29,7 @@ const PASSOS: PassoTour[] = [
   {
     titulo: "Menu de navegação",
     descricao:
-      "Todas as áreas do app ficam neste menu: Dashboard, Calculadora, Catálogo, Receitas, Histórico, Estudo e TCC.",
+      "Todas as áreas do app ficam neste menu: Dashboard, Calculadora, Catálogo, Receitas, Histórico, Aprender e TCC.",
     desktop: "nav-menu",
     mobile: "tour-menu",
   },

@@ -28,7 +28,7 @@ const items = [
   { href: "/catalogo", label: "Catálogo", icon: Pill, description: "Medicamentos" },
   { href: "/receitas", label: "Receitas", icon: FileText, description: "Prescrições" },
   { href: "/historico", label: "Histórico", icon: History, description: "Cálculos salvos" },
-  { href: "/estudo", label: "Estudo", icon: GraduationCap, description: "Casos interativos" },
+  { href: "/aprender", label: "Aprender", icon: GraduationCap, description: "Trilha de lições" },
   { href: "/tcc", label: "TCC", icon: BookOpen, description: "Trabalho de conclusão" },
 ];
 

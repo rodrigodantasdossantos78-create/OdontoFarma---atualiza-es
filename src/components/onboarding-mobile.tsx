@@ -102,7 +102,7 @@ const PERGUNTAS: Pergunta[] = [
       { id: "cat", label: "Catálogo de medicamentos", desc: "Consulta rápida de referência", icon: GraduationCap },
       { id: "rec", label: "Receitas prontas", desc: "Prescrições organizadas", icon: GraduationCap },
       { id: "his", label: "Histórico de cálculos", desc: "Cálculos salvos na conta", icon: GraduationCap },
-      { id: "est", label: "Casos interativos", desc: "Estudo e treino clínico", icon: GraduationCap },
+      { id: "est", label: "Trilha de lições", desc: "Aprender jogando, com XP e confetes", icon: GraduationCap },
     ],
   },
   {

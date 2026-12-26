@@ -59,7 +59,7 @@ export default function PerfilPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="w-full max-w-4xl">
       <h1 className="text-2xl font-bold tracking-tight">Perfil</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         Sua conta Google e os dados que o OdontoFarma guarda para você.

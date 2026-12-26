@@ -19,7 +19,7 @@ const TITULO_TCC =
 
 export default function TccPage() {
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
+    <div className="flex w-full flex-col gap-4">
       <header>
         <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
           <BookOpen className="size-6 text-primary" />

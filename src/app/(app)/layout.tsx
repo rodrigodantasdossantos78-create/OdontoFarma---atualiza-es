@@ -89,7 +89,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <main
           ref={mainRef}
           data-app-main
-          className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-4 pt-6 pb-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 lg:px-8 2xl:px-12"
+          className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-3 pt-4 pb-4 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:px-4 lg:px-5 2xl:px-6"
         >
           {children}
         </main>

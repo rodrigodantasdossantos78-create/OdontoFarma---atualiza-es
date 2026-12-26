@@ -101,6 +101,13 @@ export default function CalculadoraPage() {
   const [pesoConfirmado, setPesoConfirmado] = useState(false);
   const [riscoConfirmado, setRiscoConfirmado] = useState(false);
 
+  // Corrigiu qualquer campo do fluxo, o banner de erro some na hora
+  // (sem esperar tocar em Continuar de novo).
+  useEffect(() => {
+    setErroEtapa(null);
+    setErros([]);
+  }, [peso, dataPesagem, pesoConfirmado, riscoConfirmado, modoEscolhido, medId, apId, doseMgKg, dosesPorDia, duracao, tubetesProcedimento, alergias, condicoes]);
+
   useEffect(() => {
     const carregar = () => {
       loadPacientes()
@@ -606,7 +613,7 @@ export default function CalculadoraPage() {
   const passo = passosFluxo[passoAtual];
 
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center gap-5 py-2 sm:py-4 lg:max-w-5xl lg:gap-6">
+    <div className="flex min-h-full w-full flex-col justify-center gap-5 py-1 sm:py-2 lg:gap-6">
       {/* Progresso do fluxo */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
@@ -675,7 +682,8 @@ export default function CalculadoraPage() {
         </div>
       )}
 
-      <div key={`${etapa}-${subEtapa}`} className="animate-fade-in flex flex-col gap-5">
+      {/* pb generoso: respiro para o rodapé sticky nunca cobrir o fim do conteúdo */}
+      <div key={`${etapa}-${subEtapa}`} className="animate-fade-in flex flex-col gap-5 pb-24 sm:pb-28">
         <div>
           <h2 className="text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">{passo.pergunta}</h2>
           <p className="mt-1 text-muted-foreground lg:text-lg">{passo.ajuda}</p>
@@ -957,7 +965,7 @@ export default function CalculadoraPage() {
                 className="h-14 rounded-2xl pl-12 text-lg"
               />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label={anestesico ? "Anestésicos" : "Medicamentos"}>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" role="radiogroup" aria-label={anestesico ? "Anestésicos" : "Medicamentos"}>
               {produtosVisiveis.map((m) => {
                 const selecionado = m.id === medId;
                 const limiteCard = anestesico

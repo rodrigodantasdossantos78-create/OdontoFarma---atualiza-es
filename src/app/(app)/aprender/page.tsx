@@ -376,7 +376,7 @@ export default function AprenderPage() {
   // ocupa a área útil e justify-center equilibra o respiro em cima/embaixo.
   // Se o conteúdo passar da tela, o bloco cresce e rola a partir do topo.
   const classeBlocoLicao =
-    "mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center gap-6 py-2 sm:py-4 lg:max-w-5xl lg:gap-8 xl:max-w-6xl";
+    "flex min-h-full w-full flex-col justify-center gap-6 py-1 sm:py-2 lg:gap-8";
 
   // ---------- Tela só de explicação (leitura paginada) ----------
   if (etapaAtual?.tipo === "explicacao" && pagina) {
@@ -395,7 +395,7 @@ export default function AprenderPage() {
         </div>
 
         <Card>
-          <CardContent className="flex flex-col gap-4 p-5 sm:p-6 lg:gap-5 lg:p-8">
+          <CardContent className="flex flex-col gap-4 p-5 sm:p-6 lg:gap-5 lg:p-8 [&>*]:max-w-5xl">
             {pagina.paragrafos.map((paragrafo, i) => (
               <p key={i} className="leading-relaxed text-muted-foreground lg:text-lg lg:leading-8">
                 {paragrafo}
@@ -551,7 +551,7 @@ export default function AprenderPage() {
   // ---------- Mapa da trilha ----------
   let indiceGlobal = -1;
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 lg:max-w-5xl lg:gap-8 xl:max-w-6xl">
+    <div className="flex w-full flex-col gap-6 lg:gap-8">
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-bold sm:text-3xl lg:text-4xl">
           <Sparkles className="size-6 text-primary lg:size-8" />
@@ -607,7 +607,7 @@ export default function AprenderPage() {
               return (
                 <li
                   key={etapa.id}
-                  className={`flex w-full max-w-[calc(100%-4rem)] items-center gap-3 sm:max-w-md sm:gap-4 lg:max-w-xl ${deslocamento}`}
+                  className={`flex w-full max-w-[calc(100%-4rem)] items-center gap-3 sm:max-w-md sm:gap-4 lg:max-w-2xl ${deslocamento}`}
                 >
                   <button
                     type="button"

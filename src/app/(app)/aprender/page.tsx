@@ -372,11 +372,17 @@ export default function AprenderPage() {
     </div>
   );
 
+  // Bloco da lição centralizado na altura visível do <main>: min-h-full
+  // ocupa a área útil e justify-center equilibra o respiro em cima/embaixo.
+  // Se o conteúdo passar da tela, o bloco cresce e rola a partir do topo.
+  const classeBlocoLicao =
+    "mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center gap-6 py-2 sm:py-4 lg:max-w-5xl lg:gap-8 xl:max-w-6xl";
+
   // ---------- Tela só de explicação (leitura paginada) ----------
   if (etapaAtual?.tipo === "explicacao" && pagina) {
     const progressoPct = ((indice + 1) / totalPassos) * 100;
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 lg:max-w-5xl lg:gap-8 xl:max-w-6xl">
+      <div className={classeBlocoLicao}>
         {concluida && <Confetes />}
         {cabecalhoEtapa("Progresso da explicação", progressoPct)}
 
@@ -439,7 +445,7 @@ export default function AprenderPage() {
     const progressoPct =
       ((indice + (verificado !== null ? 1 : 0)) / totalPassos) * 100;
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 lg:max-w-5xl lg:gap-8 xl:max-w-6xl">
+      <div className={classeBlocoLicao}>
         {concluida && <Confetes />}
         {cabecalhoEtapa("Progresso da lição", progressoPct, acertos * 10)}
 

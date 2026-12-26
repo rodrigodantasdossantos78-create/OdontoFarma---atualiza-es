@@ -16,6 +16,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { cn } from "cn";
+import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useAuth } from "@/components/auth-provider";
 import { abrirOnboarding } from "@/components/onboarding";
@@ -175,22 +176,22 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
         <InstallAppButton compact />
         <div className={cn("flex flex-col gap-2", `[@media(max-height:820px)]:grid [@media(max-height:820px)]:grid-cols-2 [@media(max-height:820px)]:gap-1.5`)}>
-          <button
+          {/* Mesmo estilo do botão de tema (outline/sm) ao lado */}
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             data-tour="rever-tutorial"
             onClick={() => {
               abrirOnboardingMobile();
               abrirOnboarding();
               onNavigate?.();
             }}
-            className={cn(
-              "flex h-8 w-full min-w-0 items-center justify-start gap-2 rounded-md border border-border bg-background px-2.5 text-sm font-medium shadow-xs transition-colors hover:bg-muted",
-              `[@media(max-height:820px)]:px-2`
-            )}
+            className="w-full min-w-0 justify-start gap-2"
           >
             <Sparkles className="size-4 shrink-0" />
             <span className="truncate">Rever tutorial</span>
-          </button>
+          </Button>
           <ThemeToggle />
         </div>
         <div className={cn("rounded-2xl border border-amber-900/40 bg-amber-950/40 p-2.5", `[@media(max-height:820px)]:p-2`)}>

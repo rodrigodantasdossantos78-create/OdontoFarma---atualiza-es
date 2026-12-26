@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { medicamentos, categorias } from "@/lib/medicamentos";
+import { medicamentos, categorias, catalogoConferidoEm } from "@/lib/medicamentos";
+import { fmtNumero } from "@/lib/calculos";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -24,10 +25,6 @@ type ItemSalvo = {
 export default function CatalogoPage() {
   const [busca, setBusca] = useState("");
   const [categoria, setCategoria] = useState<string>("Todas");
-  const [termoAnvisa, setTermoAnvisa] = useState("");
-  const [resultadosAnvisa, setResultadosAnvisa] = useState<Record<string, unknown>[]>([]);
-  const [carregandoAnvisa, setCarregandoAnvisa] = useState(false);
-  const [erroAnvisa, setErroAnvisa] = useState("");
   const [salvos, setSalvos] = useState<ItemSalvo[]>([]);
 
   useEffect(() => {
@@ -41,97 +38,13 @@ export default function CatalogoPage() {
     };
     const unsubscribe = subscribeStorage(recarregar);
 
-    (async () => {
-      try {
-        const { salvos: atuais, sugestoesCarregadas } = await loadCatalogo();
-        if (cancelado) return;
-        setSalvos(atuais);
-        if (sugestoesCarregadas) return;
-        const termos = ["amoxicilina", "dipirona", "paracetamol", "ibuprofeno", "lidocaína"];
-        const itens: ItemSalvo[] = [];
-        for (const termo of termos) {
-          try {
-            const res = await fetch(
-              `https://precoremedio.com/v1/medicamentos?nome=${encodeURIComponent(termo)}&limit=1`
-            );
-            const data = await res.json();
-            const r = Array.isArray(data?.resultados) ? data.resultados[0] : null;
-            if (r) {
-              itens.push({
-                id: String(r.id_ggrem ?? `${termo}-${itens.length}`),
-                produto: String(r.produto ?? ""),
-                substancia: String(r.substancia ?? ""),
-                apresentacao: String(r.apresentacao ?? ""),
-                laboratorio: String(r.laboratorio ?? ""),
-                tarja: String(r.tarja ?? ""),
-                url: String(r.url ?? ""),
-                salvoEm: new Date().toISOString(),
-              });
-            }
-          } catch {
-            // ignore
-          }
-        }
-        if (cancelado) return;
-        const ids = new Set(atuais.map((i) => i.id));
-        const novos = itens.filter((i) => !ids.has(i.id));
-        const final = [...novos, ...atuais];
-        await saveCatalogo(final, true);
-        if (!cancelado) setSalvos(final);
-      } catch {
-        // sem dados disponíveis
-      }
-    })();
+    recarregar();
 
     return () => {
       cancelado = true;
       unsubscribe();
     };
   }, []);
-
-  async function buscarAnvisa() {
-    const termo = termoAnvisa.trim().toLowerCase();
-    if (termo.length < 3) {
-      setErroAnvisa("Digite pelo menos 3 caracteres.");
-      return;
-    }
-    setCarregandoAnvisa(true);
-    setErroAnvisa("");
-    try {
-      const res = await fetch(
-        `https://precoremedio.com/v1/medicamentos?nome=${encodeURIComponent(termo)}&limit=30`
-      );
-      const data = await res.json();
-      const filtrados = Array.isArray(data?.resultados) ? data.resultados : [];
-      setResultadosAnvisa(filtrados);
-      if (filtrados.length === 0) setErroAnvisa("Nenhum produto encontrado.");
-    } catch {
-      setErroAnvisa("Não foi possível carregar o catálogo externo.");
-    } finally {
-      setCarregandoAnvisa(false);
-    }
-  }
-
-  function salvarItem(r: Record<string, unknown>) {
-    const id = String(r.id_ggrem ?? r.produto ?? "");
-    if (salvos.some((s) => s.id === id)) return;
-    const novo: ItemSalvo = {
-      id,
-      produto: String(r.produto ?? ""),
-      substancia: String(r.substancia ?? ""),
-      apresentacao: String(r.apresentacao ?? ""),
-      laboratorio: String(r.laboratorio ?? ""),
-      tarja: String(r.tarja ?? ""),
-      url: String(r.url ?? ""),
-      salvoEm: new Date().toISOString(),
-    };
-    const next = [novo, ...salvos];
-    setSalvos(next);
-    saveCatalogo(next).catch(() => {
-      setSalvos(salvos);
-      toast.error("Não foi possível salvar o medicamento.");
-    });
-  }
 
   function removerSalvo(id: string) {
     const anterior = salvos;
@@ -162,10 +75,10 @@ export default function CatalogoPage() {
         <div>
           <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Catálogo de medicamentos</h2>
                       <p className="mt-1 text-sm text-muted-foreground">
-            Informações de referência baseadas em bulas oficiais. Valide com fontes oficiais antes de prescrever.
+            Referência educacional: cada item cita a bula/diretriz conferida e a data. Confira a bula do produto antes de prescrever.
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Última atualização do catálogo: 24/11/2026. Links de bula abrem o Bulário Eletrônico da ANVISA.
+            Catálogo conferido contra as fontes em {new Date(`${catalogoConferidoEm}T12:00:00`).toLocaleDateString("pt-BR")}. O link de cada item abre a busca do Bulário Eletrônico da ANVISA.
           </p>
         </div>
         <Badge variant="secondary" className="w-fit">
@@ -211,9 +124,12 @@ export default function CatalogoPage() {
       {salvos.length > 0 && busca.trim() === "" && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Medicamentos salvos (aparecem primeiro)</CardTitle>
+            <CardTitle className="text-base">Produtos salvos anteriormente (sem posologia pediátrica)</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col divide-y divide-border/60">
+            <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+              Estes produtos foram salvos de uma busca externa antiga e <strong>não têm posologia pediátrica conferida — não usar para calcular</strong>. A busca externa foi removida; use o catálogo de referência abaixo.
+            </p>
             {salvos.map((s) => (
               <div key={s.id} className="flex flex-col gap-1 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
@@ -288,20 +204,48 @@ export default function CatalogoPage() {
               <CardContent className="flex flex-1 flex-col gap-3 text-sm">
                 <InfoRow label="Princípio ativo" value={m.principioAtivo} />
                 <InfoRow label="Indicação" value={m.indicacao} />
-                <InfoRow
-                  label="Dose"
-                  value={`${m.doseMgKgPorDose.min}-${m.doseMgKgPorDose.max} mg/kg/dose · máx. ${m.doseMaxMgKgPorDia} mg/kg/dia${
-                    m.doseMaxMgPorDia ? ` · máx. absoluto ${m.doseMaxMgPorDia} mg/dia` : ""
-                  }`}
-                />
-                <InfoRow label="Frequência" value={`${m.frequenciaPorDia.min}-${m.frequenciaPorDia.max} doses/dia`} />
+                {m.topico ? (
+                  <InfoRow label="Uso" value="Tópico — orientação, sem cálculo mg/kg" />
+                ) : (
+                  <>
+                    <InfoRow
+                      label="Dose"
+                      value={`${fmtNumero(m.doseMgKgPorDose.min)}-${fmtNumero(m.doseMgKgPorDose.max)} mg/kg/dose · máx. ${fmtNumero(m.doseMaxMgKgPorDia)} mg/kg/dia${
+                        m.doseMaxMgPorDia ? ` · máx. absoluto ${fmtNumero(m.doseMaxMgPorDia)} mg` : ""
+                      }${m.doseMaxMgPorDose ? ` · máx. ${fmtNumero(m.doseMaxMgPorDose)} mg/dose` : ""}`}
+                    />
+                    <InfoRow label="Frequência" value={`${m.frequenciaPorDia.min}-${m.frequenciaPorDia.max} doses/dia`} />
+                  </>
+                )}
+                {(m.idadeMinimaMeses !== undefined || m.pesoMinimoKg !== undefined) && (
+                  <InfoRow
+                    label="Idade/peso mínimo"
+                    value={[
+                      m.idadeMinimaMeses !== undefined
+                        ? m.idadeMinimaMeses >= 12
+                          ? `${fmtNumero(m.idadeMinimaMeses / 12)} anos`
+                          : `${m.idadeMinimaMeses} meses`
+                        : null,
+                      m.pesoMinimoKg !== undefined ? `${fmtNumero(m.pesoMinimoKg)} kg` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  />
+                )}
+                {m.orientacaoTopica && (
+                  <InfoRow label="Orientação tópica" value={m.orientacaoTopica.join(" ")} />
+                )}
                 <InfoRow
                   label="Apresentações"
                   value={m.apresentacoes.map((a) => a.nome + (a.observacao ? ` (${a.observacao})` : "")).join("; ")}
                 />
                 <InfoRow label="Contraindicações" value={m.contraindicacoes.join("; ")} />
                 {m.observacoes.length > 0 && <InfoRow label="Observações" value={m.observacoes.join(" ")} />}
-                <p className="mt-auto pt-2 text-xs text-muted-foreground">{m.referencia}</p>
+                <p className="mt-auto pt-2 text-xs text-muted-foreground">
+                  {m.referencia}
+                  <br />
+                  Fonte: {m.fonte.descricao} · conferido em {new Date(`${m.fonte.conferidoEm}T12:00:00`).toLocaleDateString("pt-BR")}.
+                </p>
                 {m.bulaUrl && (
                   <a
                     href={m.bulaUrl}
@@ -309,7 +253,7 @@ export default function CatalogoPage() {
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                   >
-                    Ver bula oficial <ExternalLink className="size-3" />
+                    Buscar bula no Bulário ANVISA <ExternalLink className="size-3" />
                   </a>
                 )}
               </CardContent>
@@ -318,76 +262,6 @@ export default function CatalogoPage() {
         </div>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Search className="size-4" />
-            Produtos registrados na ANVISA (busca externa)
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <p className="text-xs text-muted-foreground">
-            Busca leve em API pública de medicamentos (CMED/ANVISA). Exibe produto, substância, apresentação, tarja e link de referência. Não inclui posologia pediátrica.
-          </p>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Input
-              value={termoAnvisa}
-              onChange={(e) => setTermoAnvisa(e.target.value)}
-              placeholder="Buscar produto (ex.: amoxicilina, lidocaína)"
-              onKeyDown={(e) => e.key === "Enter" && buscarAnvisa()}
-            />
-            <Button onClick={buscarAnvisa} disabled={carregandoAnvisa} className="sm:w-32">
-              {carregandoAnvisa ? "Carregando..." : "Buscar"}
-            </Button>
-          </div>
-          {erroAnvisa && <p className="text-sm text-destructive">{erroAnvisa}</p>}
-          {resultadosAnvisa.length > 0 && (
-            <div className="flex flex-col divide-y divide-border/60 rounded-2xl border border-border/70">
-              {resultadosAnvisa.map((r, i: number) => (
-                <div key={i} className="flex flex-col gap-1 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <p className="break-words font-semibold">{String(r.produto ?? "")}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {String(r.substancia ?? "")} · {String(r.apresentacao ?? "")}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {String(r.laboratorio ?? "")} · {String(r.tarja ?? "")}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap gap-2">
-                    {typeof r.url === "string" && (
-                      <a
-                        href={r.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                      >
-                        Referência <ExternalLink className="size-3" />
-                      </a>
-                    )}
-                    <a
-                      href={`https://consultas.anvisa.gov.br/#/bulario/q/?nomeProduto=${encodeURIComponent(String(r.produto ?? ""))}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                    >
-                      Bula <ExternalLink className="size-3" />
-                    </a>
-                    <Button
-                      size="sm"
-                      variant={salvos.some((s) => s.id === String(r.id_ggrem ?? r.produto)) ? "secondary" : "outline"}
-                      onClick={() => salvarItem(r)}
-                      disabled={salvos.some((s) => s.id === String(r.id_ggrem ?? r.produto))}
-                    >
-                      {salvos.some((s) => s.id === String(r.id_ggrem ?? r.produto)) ? "Salvo" : "Salvar"}
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
     </div>
   );
 }

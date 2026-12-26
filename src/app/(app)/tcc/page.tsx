@@ -57,14 +57,18 @@ export default function TccPage() {
   const zoomInicial = documentoId === "cartaz" ? "fit-page" : zoomTcc;
 
   return (
-    <div className="flex min-h-full w-full flex-col gap-4">
+    // Altura travada na área visível do <main>: cabeçalho/controles fixos e
+    // visualizador flex-1 com min-h-0. Assim a página nunca gera barra de
+    // rolagem própria (nem sobra embaixo, nem passa do limite) — quem rola
+    // é só o documento dentro do visualizador.
+    <div className="flex h-full min-h-0 w-full flex-col gap-4 overflow-hidden">
       <header className="flex shrink-0 flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 flex-1">
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
             <BookOpen className="size-6 text-primary" />
             TCC
           </h1>
-          <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground">
+          <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground [@media(max-height:640px)]:hidden">
             Trabalho de Conclusão de Curso de Ana Caroline Triana Salermo, Cauã Vasconcelos Nascimento e Rodrigo Dantas dos Santos Junior, orientado por Me. Ricardo Cardoso (Universidade Cruzeiro do Sul, Polo São Miguel, São Paulo – SP, 2026) — {TITULO_TCC}. Visualize o TCC completo (26 páginas) ou o cartaz de apresentação (90×120 cm).
           </p>
         </div>
@@ -128,7 +132,7 @@ export default function TccPage() {
 
       <section
         aria-label={`PDF do ${documento.rotulo}`}
-        className="surface min-h-[480px] flex-1 overflow-hidden p-0"
+        className="surface min-h-0 flex-1 overflow-hidden p-0"
       >
         <PDFViewer
           key={`${documentoId}-${zoomInicial}`}

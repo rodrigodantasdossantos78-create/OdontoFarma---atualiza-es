@@ -46,7 +46,7 @@ export default function DashboardPage() {
     };
   }, [calculos]);
 
-  const recentes = calculos.slice(0, 6);
+  const recentes = calculos.slice(0, 4);
 
   const maisConsultados = useMemo(() => {
     const counts = new Map<string, number>();
@@ -57,7 +57,7 @@ export default function DashboardPage() {
     return [...counts.entries()]
       .map(([nome, count]) => ({ nome, count }))
       .sort((a, b) => b.count - a.count)
-      .slice(0, 5);
+      .slice(0, 12);
   }, [calculos]);
 
   return (
@@ -120,7 +120,7 @@ export default function DashboardPage() {
             {carregando ? (
               <Skeleton className="h-5 w-8 rounded-full" aria-label="Carregando" />
             ) : (
-              <Badge variant="secondary">{recentes.length}</Badge>
+              <Badge variant="secondary">{calculos.length}</Badge>
             )}
           </CardHeader>
           <CardContent aria-busy={carregando}>
@@ -156,6 +156,19 @@ export default function DashboardPage() {
                     <span className="shrink-0 text-xs text-muted-foreground">{c.criadoEm}</span>
                   </li>
                 ))}
+                {calculos.length > 4 && (
+                  <li>
+                    <Link
+                      href="/historico"
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-3 font-semibold text-primary transition-colors hover:bg-primary/10"
+                    >
+                      <span>Ver mais</span>
+                      <span className="flex items-center gap-1 text-xs font-medium">
+                        {calculos.length - 4} no histórico <ArrowRight className="size-4" />
+                      </span>
+                    </Link>
+                  </li>
+                )}
               </ul>
             )}
           </CardContent>

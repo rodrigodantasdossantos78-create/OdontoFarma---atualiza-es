@@ -36,7 +36,6 @@ import {
   FileText,
   Printer,
   Syringe,
-  TrendingUp,
   ShieldCheck,
   ChevronLeft,
   ChevronRight,
@@ -193,7 +192,7 @@ export default function CalculadoraPage() {
     );
   }, [med, condicoes]);
 
-  const comparadorAnestesicos = useMemo(() => {
+  const limitesAnestesicos = useMemo(() => {
     if (!anestesico || !(Number(peso) > 0)) return [] as {
       med: Medicamento;
       limite: LimiteAnestesico;
@@ -885,7 +884,7 @@ export default function CalculadoraPage() {
               {produtosVisiveis.map((m) => {
                 const selecionado = m.id === medId;
                 const limiteCard = anestesico
-                  ? comparadorAnestesicos.find((x) => x.med.id === m.id)?.limite
+                  ? limitesAnestesicos.find((x) => x.med.id === m.id)?.limite
                   : undefined;
                 return (
                   <button
@@ -1199,54 +1198,6 @@ export default function CalculadoraPage() {
                 </span>
               </div>
             )}
-          {anestesico && comparadorAnestesicos.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Syringe className="size-5 text-primary" />
-                  Comparador de anestésicos
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-2">
-                <p className="text-xs text-muted-foreground">
-                  Para {fmtNumero(Number(peso))} kg · tubetes de 1,8 mL, arredondado para baixo.
-                </p>
-                {comparadorAnestesicos.map(({ med: m, limite }) => {
-                  const ativo = m.id === medId;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => {
-                        setMedId(m.id);
-                        setApId(m.apresentacoes[0]?.id ?? "");
-                        setDoseMgKg(String(m.doseMgKgPorDose.max));
-                        setResultado(null);
-                        setErros([]);
-                      }}
-                      className={
-                        ativo
-                          ? "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/40 bg-primary/10 p-3 text-left"
-                          : "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/20 p-3 text-left transition-colors hover:bg-muted/40"
-                      }
-                    >
-                      <span className="min-w-0 flex-1 text-sm font-medium">{m.nome}</span>
-                      <span className="flex items-center gap-2 text-xs">
-                        <span className="rounded-full bg-primary/10 px-2 py-0.5 font-semibold text-primary">
-                          {limite.tubetes} tubetes
-                        </span>
-                        <span className="text-muted-foreground">{fmtNumero(limite.mgMaximo)} mg</span>
-                      </span>
-                    </button>
-                  );
-                })}
-                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <TrendingUp className="size-3.5" />
-                  Clique em um anestésico para usá-lo no cálculo.
-                </p>
-              </CardContent>
-            </Card>
-          )}
           </div>
         )}
 
@@ -1436,54 +1387,6 @@ export default function CalculadoraPage() {
                 </p>
               </CardContent>
             </Card>
-          {anestesico && comparadorAnestesicos.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Syringe className="size-5 text-primary" />
-                  Comparador de anestésicos
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-2">
-                <p className="text-xs text-muted-foreground">
-                  Para {fmtNumero(Number(peso))} kg · tubetes de 1,8 mL, arredondado para baixo.
-                </p>
-                {comparadorAnestesicos.map(({ med: m, limite }) => {
-                  const ativo = m.id === medId;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => {
-                        setMedId(m.id);
-                        setApId(m.apresentacoes[0]?.id ?? "");
-                        setDoseMgKg(String(m.doseMgKgPorDose.max));
-                        setResultado(null);
-                        setErros([]);
-                      }}
-                      className={
-                        ativo
-                          ? "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/40 bg-primary/10 p-3 text-left"
-                          : "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/20 p-3 text-left transition-colors hover:bg-muted/40"
-                      }
-                    >
-                      <span className="min-w-0 flex-1 text-sm font-medium">{m.nome}</span>
-                      <span className="flex items-center gap-2 text-xs">
-                        <span className="rounded-full bg-primary/10 px-2 py-0.5 font-semibold text-primary">
-                          {limite.tubetes} tubetes
-                        </span>
-                        <span className="text-muted-foreground">{fmtNumero(limite.mgMaximo)} mg</span>
-                      </span>
-                    </button>
-                  );
-                })}
-                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <TrendingUp className="size-3.5" />
-                  Clique em um anestésico para usá-lo no cálculo.
-                </p>
-              </CardContent>
-            </Card>
-          )}
           </div>
         )}
 

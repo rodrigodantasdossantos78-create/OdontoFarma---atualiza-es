@@ -59,13 +59,14 @@ export default function PerfilPage() {
   }
 
   return (
-    <div className="w-full max-w-4xl">
-      <h1 className="text-2xl font-bold tracking-tight">Perfil</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
+    <div className="flex min-h-full w-full flex-col">
+      <h1 className="text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">Perfil</h1>
+      <p className="mt-1 text-muted-foreground lg:text-lg">
         Sua conta Google e os dados que o OdontoFarma guarda para você.
       </p>
 
-      <section className="surface mt-6 p-5">
+      <div className="mt-6 grid flex-1 content-start gap-4 sm:gap-5 lg:grid-cols-2">
+      <section className="surface p-5 sm:p-6 lg:p-8">
         <div className="flex items-center gap-4">
           {user.picture ? (
             <Image
@@ -89,7 +90,7 @@ export default function PerfilPage() {
         </div>
       </section>
 
-      <section className="surface mt-4 p-5">
+      <section className="surface p-5 sm:p-6 lg:p-8">
         <h2 className="flex items-center gap-2 text-base font-semibold">
           <ShieldCheck className="size-4 text-primary" /> Privacidade e termos
         </h2>
@@ -107,7 +108,7 @@ export default function PerfilPage() {
         </div>
       </section>
 
-      <section className="mt-4 rounded-2xl border border-destructive/40 bg-destructive/5 p-5">
+      <section className="rounded-2xl border border-destructive/40 bg-destructive/5 p-5 sm:p-6 lg:col-span-2 lg:p-8">
         <h2 className="flex items-center gap-2 text-base font-semibold text-destructive">
           <AlertTriangle className="size-4" /> Zona de perigo
         </h2>
@@ -168,6 +169,7 @@ export default function PerfilPage() {
           </div>
         )}
       </section>
+      </div>
     </div>
   );
 }

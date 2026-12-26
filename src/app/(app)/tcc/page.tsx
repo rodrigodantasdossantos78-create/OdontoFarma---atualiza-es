@@ -45,17 +45,18 @@ export default function TccPage() {
 
   return (
     <div className="flex w-full flex-col gap-4">
-      <header>
-        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-          <BookOpen className="size-6 text-primary" />
-          TCC
-        </h1>
-        <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground">
-          Trabalho de Conclusão de Curso de Ana Caroline Triana Salermo, Cauã Vasconcelos Nascimento e Rodrigo Dantas dos Santos Junior, orientado por Me. Ricardo Cardoso (Universidade Cruzeiro do Sul, Polo São Miguel, São Paulo – SP, 2026) — {TITULO_TCC}. Visualize o TCC completo (26 páginas) ou o cartaz de apresentação (90×120 cm).
-        </p>
-      </header>
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0 flex-1">
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+            <BookOpen className="size-6 text-primary" />
+            TCC
+          </h1>
+          <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground">
+            Trabalho de Conclusão de Curso de Ana Caroline Triana Salermo, Cauã Vasconcelos Nascimento e Rodrigo Dantas dos Santos Junior, orientado por Me. Ricardo Cardoso (Universidade Cruzeiro do Sul, Polo São Miguel, São Paulo – SP, 2026) — {TITULO_TCC}. Visualize o TCC completo (26 páginas) ou o cartaz de apresentação (90×120 cm).
+          </p>
+        </div>
 
-      <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="flex w-full shrink-0 flex-col gap-3 lg:w-80 xl:w-96">
         <div
           role="tablist"
           aria-label="Escolher documento"
@@ -100,7 +101,7 @@ export default function TccPage() {
         <Button
           variant="outline"
           size="lg"
-          className="h-auto min-h-12 w-full justify-center px-4 py-2 text-base sm:min-h-full"
+          className="h-auto min-h-12 w-full justify-center px-4 py-2 text-base"
           nativeButton={false}
           render={
             <a href={documento.src} target="_blank" rel="noopener noreferrer" />
@@ -109,7 +110,8 @@ export default function TccPage() {
           <ExternalLink className="size-5" />
           Abrir {documento.rotulo} em nova aba
         </Button>
-      </div>
+        </div>
+      </header>
 
       <section
         aria-label={`PDF do ${documento.rotulo}`}

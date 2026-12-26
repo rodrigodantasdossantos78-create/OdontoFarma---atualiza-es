@@ -1,13 +1,16 @@
 "use client";
 
+import { useState } from "react";
 import dynamic from "next/dynamic";
-import { BookOpen } from "lucide-react";
+import { BookOpen, ExternalLink, Presentation } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
 const PDFViewer = dynamic(() => import("@/components/pdf/pdf-viewer"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full min-h-[480px] flex-col gap-3 p-4" aria-label="Carregando o PDF do TCC">
+    <div className="flex h-full min-h-[480px] flex-col gap-3 p-4" aria-label="Carregando o documento">
       <Skeleton className="h-12 w-full" />
       <Skeleton className="min-h-0 w-full flex-1" />
     </div>
@@ -17,7 +20,29 @@ const PDFViewer = dynamic(() => import("@/components/pdf/pdf-viewer"), {
 const TITULO_TCC =
   "Segurança medicamentosa em odontopediatria: desafios do cálculo farmacológico, riscos de erros de dosagem e desenvolvimento de uma ferramenta digital de apoio à formação acadêmica";
 
+const DOCUMENTOS = {
+  tcc: {
+    rotulo: "TCC",
+    descricao: "26 páginas",
+    icone: BookOpen,
+    src: "/tcc-odonto.pdf?v=2026-12-26",
+    fileName: "TCC_Odontopediatria_OdontoFarma.pdf",
+  },
+  cartaz: {
+    rotulo: "Cartaz",
+    descricao: "90×120 cm",
+    icone: Presentation,
+    src: "/cartaz-tcc.pdf?v=2026-12-26",
+    fileName: "Cartaz_TCC_OdontoFarma.pdf",
+  },
+} as const;
+
+type DocumentoId = keyof typeof DOCUMENTOS;
+
 export default function TccPage() {
+  const [documentoId, setDocumentoId] = useState<DocumentoId>("tcc");
+  const documento = DOCUMENTOS[documentoId];
+
   return (
     <div className="flex w-full flex-col gap-4">
       <header>
@@ -26,17 +51,74 @@ export default function TccPage() {
           TCC
         </h1>
         <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground">
-          Trabalho de Conclusão de Curso de Ana Caroline Triana Salermo, Cauã Vasconcelos Nascimento e Rodrigo Dantas dos Santos Junior, orientado por Me. Ricardo Cardoso (Universidade Cruzeiro do Sul, Polo São Miguel, São Paulo – SP, 2026, 26 páginas) — {TITULO_TCC}.
+          Trabalho de Conclusão de Curso de Ana Caroline Triana Salermo, Cauã Vasconcelos Nascimento e Rodrigo Dantas dos Santos Junior, orientado por Me. Ricardo Cardoso (Universidade Cruzeiro do Sul, Polo São Miguel, São Paulo – SP, 2026) — {TITULO_TCC}. Visualize o TCC completo (26 páginas) ou o cartaz de apresentação (90×120 cm).
         </p>
       </header>
 
+      <div className="flex flex-wrap items-center gap-3">
+        <div
+          role="tablist"
+          aria-label="Escolher documento"
+          className="grid flex-1 grid-cols-2 gap-2 rounded-xl border border-border bg-muted/40 p-1.5 sm:max-w-md"
+        >
+          {(Object.entries(DOCUMENTOS) as [DocumentoId, (typeof DOCUMENTOS)[DocumentoId]][]).map(
+            ([id, item]) => {
+              const Icone = item.icone;
+              const selecionado = id === documentoId;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selecionado}
+                  onClick={() => setDocumentoId(id)}
+                  className={cn(
+                    "flex min-h-12 items-center justify-center gap-2 rounded-lg px-4 py-2 text-base font-semibold transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                    selecionado
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-muted-foreground hover:bg-background hover:text-foreground",
+                  )}
+                >
+                  <Icone className="size-5 shrink-0" />
+                  <span>
+                    {item.rotulo}
+                    <span
+                      className={cn(
+                        "block text-xs font-normal",
+                        selecionado ? "text-primary-foreground/80" : "text-muted-foreground",
+                      )}
+                    >
+                      {item.descricao}
+                    </span>
+                  </span>
+                </button>
+              );
+            },
+          )}
+        </div>
+
+        <Button
+          variant="outline"
+          size="lg"
+          className="min-h-12"
+          nativeButton={false}
+          render={
+            <a href={documento.src} target="_blank" rel="noopener noreferrer" />
+          }
+        >
+          <ExternalLink className="size-5" />
+          Abrir {documento.rotulo} em nova aba
+        </Button>
+      </div>
+
       <section
-        aria-label="PDF do TCC"
-        className="surface h-[calc(100dvh-220px)] min-h-[480px] overflow-hidden p-0 sm:h-[calc(100dvh-200px)]"
+        aria-label={`PDF do ${documento.rotulo}`}
+        className="surface h-[calc(100dvh-300px)] min-h-[480px] overflow-hidden p-0 sm:h-[calc(100dvh-280px)]"
       >
         <PDFViewer
-          src="/tcc-odonto.pdf?v=2026-12-26"
-          fileName="TCC_Odontopediatria_OdontoFarma.pdf"
+          key={documentoId}
+          src={documento.src}
+          fileName={documento.fileName}
           showDownload
           showUpload={false}
           showRotateControls={false}

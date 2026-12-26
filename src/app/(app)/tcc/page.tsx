@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { BookOpen, ExternalLink, Presentation } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 const PDFViewer = dynamic(() => import("@/components/pdf/pdf-viewer"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full min-h-[480px] flex-col gap-3 p-4" aria-label="Carregando o documento">
+    <div className="flex h-full min-h-0 flex-col gap-3 p-4" aria-label="Carregando o documento">
       <Skeleton className="h-12 w-full" />
       <Skeleton className="min-h-0 w-full flex-1" />
     </div>
@@ -42,10 +42,23 @@ type DocumentoId = keyof typeof DOCUMENTOS;
 export default function TccPage() {
   const [documentoId, setDocumentoId] = useState<DocumentoId>("tcc");
   const documento = DOCUMENTOS[documentoId];
+  // Documento maior aproveitando o espaço: no desktop o TCC abre a 150%;
+  // no celular, ajustado à largura. O cartaz abre inteiro na tela.
+  const [zoomTcc, setZoomTcc] = useState<number | "fit-width">("fit-width");
+
+  useEffect(() => {
+    const consulta = window.matchMedia("(min-width: 1024px)");
+    const aplicar = () => setZoomTcc(consulta.matches ? 1.5 : "fit-width");
+    aplicar();
+    consulta.addEventListener("change", aplicar);
+    return () => consulta.removeEventListener("change", aplicar);
+  }, []);
+
+  const zoomInicial = documentoId === "cartaz" ? "fit-page" : zoomTcc;
 
   return (
-    <div className="flex w-full flex-col gap-4">
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div className="flex min-h-full w-full flex-col gap-4">
+      <header className="flex shrink-0 flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 flex-1">
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
             <BookOpen className="size-6 text-primary" />
@@ -115,11 +128,12 @@ export default function TccPage() {
 
       <section
         aria-label={`PDF do ${documento.rotulo}`}
-        className="surface h-[calc(100dvh-300px)] min-h-[480px] overflow-hidden p-0 sm:h-[calc(100dvh-280px)]"
+        className="surface min-h-[480px] flex-1 overflow-hidden p-0"
       >
         <PDFViewer
-          key={documentoId}
+          key={`${documentoId}-${zoomInicial}`}
           src={documento.src}
+          defaultZoom={zoomInicial}
           fileName={documento.fileName}
           showDownload
           showUpload={false}

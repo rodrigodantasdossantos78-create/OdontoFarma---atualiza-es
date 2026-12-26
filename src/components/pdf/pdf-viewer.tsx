@@ -139,9 +139,11 @@ export type PDFViewerHandle = {
   getViewportElement: () => HTMLDivElement | null
 }
 
+export type PDFViewerZoom = number | "fit-page" | "fit-width"
+
 export type PDFViewerProps = {
   className?: string
-  defaultZoom?: number
+  defaultZoom?: PDFViewerZoom
   fileName?: string
   showDownload?: boolean
   showToolbar?: boolean
@@ -173,7 +175,13 @@ export type PDFViewerProps = {
 }
 
 const DEFAULT_ZOOM = 1
-const ZOOM_OPTIONS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2]
+const ZOOM_OPTIONS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3]
+
+function zoomLevelDe(defaultZoom: PDFViewerZoom) {
+  if (defaultZoom === "fit-page") return ZoomMode.FitPage
+  if (defaultZoom === "fit-width") return ZoomMode.FitWidth
+  return defaultZoom === DEFAULT_ZOOM ? ZoomMode.Automatic : defaultZoom
+}
 const PAGE_GAP = 24
 const THUMBNAIL_PAGE_WIDTH = 92
 const THUMBNAIL_IMAGE_PADDING = 8
@@ -1638,7 +1646,7 @@ type PDFViewerInnerProps = {
   pdfFile: string
   documentId: string
   document: PdfDocumentObject | null
-  defaultZoom: number
+  defaultZoom: PDFViewerZoom
   className?: string
   fileName?: string
   showDownload: boolean
@@ -1796,7 +1804,7 @@ function PDFViewerInner({
     if (defaultZoom === DEFAULT_ZOOM) return
 
     initialZoomDocumentRef.current = documentId
-    zoom.requestZoom(defaultZoom)
+    zoom.requestZoom(zoomLevelDe(defaultZoom))
   }, [defaultZoom, documentId, pdfDocument, zoom])
 
   const scrollToPage = React.useCallback(
@@ -2530,7 +2538,7 @@ export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(
         scrollBehavior: "auto",
       }),
       createPluginRegistration(ZoomPluginPackage, {
-        defaultZoomLevel: defaultZoom === DEFAULT_ZOOM ? ZoomMode.Automatic : defaultZoom,
+        defaultZoomLevel: zoomLevelDe(defaultZoom),
         minZoom: ZOOM_OPTIONS[0],
         maxZoom: ZOOM_OPTIONS[ZOOM_OPTIONS.length - 1],
       }),

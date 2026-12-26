@@ -628,6 +628,121 @@ export function salvarProgresso(p: ProgressoTrilha) {
   }
 }
 
+/**
+ * Estado mínimo da lição aberta, para recarregar a página sem sair dela.
+ * O XP parcial não precisa de campo próprio: ele é `acertos * 10` e o bônus
+ * de gabaritar só entra na conclusão.
+ */
+export interface LicaoEmAndamento {
+  etapaId: string;
+  indice: number;
+  selecionada: number | null;
+  respostaTexto: string;
+  verificado: boolean | null;
+  acertos: number;
+}
+
+const CHAVE_LICAO_EM_ANDAMENTO = "odontofarma:trilha:licao-em-andamento:v1";
+
+const inteiro = (valor: unknown): valor is number =>
+  typeof valor === "number" && Number.isInteger(valor);
+
+/**
+ * Valida um estado salvo antes de restaurá-lo. Retorna null para qualquer
+ * dado incompatível com a trilha atual (etapa removida, índice fora da
+ * lição, alternativa inexistente, acertos impossíveis etc.), para um
+ * registro antigo/corrompido nunca prender a tela numa lição inválida.
+ */
+export function validarLicaoEmAndamento(bruto: unknown): LicaoEmAndamento | null {
+  if (!bruto || typeof bruto !== "object") return null;
+  const dados = bruto as Partial<LicaoEmAndamento>;
+  const etapa = ETAPAS.find((e) => e.id === dados.etapaId);
+  if (!etapa || !inteiro(dados.indice)) return null;
+
+  const totalPassos =
+    etapa.tipo === "explicacao" ? (etapa.paginas?.length ?? 0) : (etapa.exercicios?.length ?? 0);
+  if (dados.indice < 0 || dados.indice >= totalPassos) return null;
+  if (!inteiro(dados.acertos) || dados.acertos < 0) return null;
+  if (typeof dados.respostaTexto !== "string") return null;
+  if (dados.verificado !== null && typeof dados.verificado !== "boolean") return null;
+  if (dados.selecionada !== null && !inteiro(dados.selecionada)) return null;
+
+  if (etapa.tipo === "explicacao") {
+    // Explicação não tem resposta nem acertos parciais.
+    if (dados.acertos !== 0 || dados.selecionada !== null || dados.verificado !== null) {
+      return null;
+    }
+    return {
+      etapaId: etapa.id,
+      indice: dados.indice,
+      selecionada: null,
+      respostaTexto: "",
+      verificado: null,
+      acertos: 0,
+    };
+  }
+
+  const exercicio = etapa.exercicios?.[dados.indice];
+  if (!exercicio) return null;
+  // Acertos só podem vir dos exercícios já verificados: os anteriores mais,
+  // se o atual já foi conferido, ele próprio.
+  const maxAcertos = dados.indice + (dados.verificado === null ? 0 : 1);
+  if (dados.acertos > maxAcertos) return null;
+
+  if (exercicio.tipo === "completar") {
+    if (dados.selecionada !== null) return null;
+  } else {
+    if (
+      dados.selecionada !== null &&
+      (dados.selecionada < 0 || dados.selecionada >= (exercicio.opcoes?.length ?? 0))
+    ) {
+      return null;
+    }
+    // Feedback restaurado exige a alternativa que foi conferida.
+    if (dados.verificado !== null && dados.selecionada === null) return null;
+  }
+
+  return {
+    etapaId: etapa.id,
+    indice: dados.indice,
+    selecionada: dados.selecionada,
+    respostaTexto: dados.respostaTexto,
+    verificado: dados.verificado,
+    acertos: dados.acertos,
+  };
+}
+
+export function carregarLicaoEmAndamento(): LicaoEmAndamento | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const bruto = window.localStorage.getItem(CHAVE_LICAO_EM_ANDAMENTO);
+    if (!bruto) return null;
+    const licao = validarLicaoEmAndamento(JSON.parse(bruto));
+    if (!licao) limparLicaoEmAndamento();
+    return licao;
+  } catch {
+    return null;
+  }
+}
+
+export function salvarLicaoEmAndamento(licao: LicaoEmAndamento) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(CHAVE_LICAO_EM_ANDAMENTO, JSON.stringify(licao));
+  } catch {
+    // armazenamento indisponível: a lição continua jogável na sessão
+  }
+}
+
+export function limparLicaoEmAndamento() {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(CHAVE_LICAO_EM_ANDAMENTO);
+  } catch {
+    // armazenamento indisponível: nada a limpar
+  }
+}
+
 /** Etapa liberada: a primeira, ou a anterior concluída. */
 export function etapaLiberada(progresso: ProgressoTrilha, indice: number): boolean {
   if (indice <= 0) return true;

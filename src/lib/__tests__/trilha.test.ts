@@ -8,6 +8,7 @@ import {
   XP_EXPLICACAO,
   etapaLiberada,
   sortearFrase,
+  validarLicaoEmAndamento,
   xpDaLicao,
 } from "../trilha";
 
@@ -125,5 +126,72 @@ describe("trilha Aprender", () => {
     expect(XP_EXPLICACAO).toBeGreaterThan(0);
     expect(xpDaLicao(4, 6)).toBe(40);
     expect(xpDaLicao(6, 6)).toBe(80);
+  });
+
+  it("restaura exercício em andamento com resposta, feedback e acertos", () => {
+    const etapa = licoesExercicios[0];
+    const salvo = {
+      etapaId: etapa.id,
+      indice: 2,
+      selecionada: 0,
+      respostaTexto: "",
+      verificado: true,
+      acertos: 2,
+    };
+    expect(validarLicaoEmAndamento(salvo)).toEqual(salvo);
+  });
+
+  it("restaura página de explicação e resposta digitada ainda não verificada", () => {
+    expect(
+      validarLicaoEmAndamento({
+        etapaId: explicacoes[0].id,
+        indice: 3,
+        selecionada: null,
+        respostaTexto: "ignorado",
+        verificado: null,
+        acertos: 0,
+      })
+    ).toEqual({
+      etapaId: explicacoes[0].id,
+      indice: 3,
+      selecionada: null,
+      respostaTexto: "",
+      verificado: null,
+      acertos: 0,
+    });
+
+    const etapaCompletar = licoesExercicios.find((e) =>
+      e.exercicios?.some((ex) => ex.tipo === "completar")
+    )!;
+    const indice = etapaCompletar.exercicios!.findIndex((ex) => ex.tipo === "completar");
+    const salvo = {
+      etapaId: etapaCompletar.id,
+      indice,
+      selecionada: null,
+      respostaTexto: "1,76",
+      verificado: null,
+      acertos: Math.min(1, indice),
+    };
+    expect(validarLicaoEmAndamento(salvo)).toEqual(salvo);
+  });
+
+  it("descarta lição salva inválida em vez de restaurar estado impossível", () => {
+    const etapa = licoesExercicios[0];
+    const base = {
+      etapaId: etapa.id,
+      indice: 1,
+      selecionada: 0,
+      respostaTexto: "",
+      verificado: null,
+      acertos: 1,
+    };
+    expect(validarLicaoEmAndamento(null)).toBeNull();
+    expect(validarLicaoEmAndamento({ ...base, etapaId: "removida" })).toBeNull();
+    expect(validarLicaoEmAndamento({ ...base, indice: 99 })).toBeNull();
+    expect(validarLicaoEmAndamento({ ...base, selecionada: 99 })).toBeNull();
+    expect(validarLicaoEmAndamento({ ...base, acertos: 99 })).toBeNull();
+    expect(
+      validarLicaoEmAndamento({ ...base, indice: 2, selecionada: null, verificado: false })
+    ).toBeNull();
   });
 });

@@ -19,8 +19,11 @@ import {
   PROGRESSO_VAZIO,
   TRILHA,
   XP_EXPLICACAO,
+  carregarLicaoEmAndamento,
   carregarProgresso,
   etapaLiberada,
+  limparLicaoEmAndamento,
+  salvarLicaoEmAndamento,
   salvarProgresso,
   sortearFrase,
   xpDaLicao,
@@ -121,9 +124,46 @@ export default function AprenderPage() {
   const [querSair, setQuerSair] = useState<null | { frase: string; destino?: string }>(null);
 
   useEffect(() => {
-    setProgresso(carregarProgresso());
+    const progressoSalvo = carregarProgresso();
+    setProgresso(progressoSalvo);
+
+    // Recarregar a página não sai da lição: restaura etapa, página/exercício,
+    // resposta, feedback e acertos (XP parcial) exatamente como estavam.
+    const emAndamento = carregarLicaoEmAndamento();
+    if (emAndamento) {
+      const indiceEtapa = ETAPAS.findIndex((e) => e.id === emAndamento.etapaId);
+      const etapa = ETAPAS[indiceEtapa];
+      if (etapa && etapaLiberada(progressoSalvo, indiceEtapa)) {
+        setEtapaAtual(etapa);
+        setIndice(emAndamento.indice);
+        setSelecionada(emAndamento.selecionada);
+        setRespostaTexto(emAndamento.respostaTexto);
+        setVerificado(emAndamento.verificado);
+        setAcertos(emAndamento.acertos);
+      } else {
+        limparLicaoEmAndamento();
+      }
+    }
     setCarregado(true);
   }, []);
+
+  // Salva cada mudança da lição aberta. Antes de `carregado`, o estado ainda
+  // é o inicial e não pode apagar a lição que será restaurada.
+  useEffect(() => {
+    if (!carregado || !etapaAtual) return;
+    if (concluida) {
+      limparLicaoEmAndamento();
+      return;
+    }
+    salvarLicaoEmAndamento({
+      etapaId: etapaAtual.id,
+      indice,
+      selecionada,
+      respostaTexto,
+      verificado,
+      acertos,
+    });
+  }, [acertos, carregado, concluida, etapaAtual, indice, respostaTexto, selecionada, verificado]);
 
   const persistir = useCallback((p: ProgressoTrilha) => {
     setProgresso(p);
@@ -177,6 +217,7 @@ export default function AprenderPage() {
 
   const concluirEtapa = (xp: number, acertosFinais: number, total: number) => {
     if (!etapaAtual) return;
+    limparLicaoEmAndamento();
     const anterior = progresso.concluidas[etapaAtual.id];
     const frase = sortearFrase(FRASES_COMEMORACAO, progresso.ultimaFrase);
     persistir({
@@ -242,6 +283,7 @@ export default function AprenderPage() {
 
   const sairMesmoAssim = () => {
     const destino = querSair?.destino;
+    limparLicaoEmAndamento();
     setQuerSair(null);
     setEtapaAtual(null);
     setConcluida(null);
@@ -298,6 +340,7 @@ export default function AprenderPage() {
                 <Button
                   className="flex-1"
                   onClick={() => {
+                    limparLicaoEmAndamento();
                     setConcluida(null);
                     setEtapaAtual(null);
                   }}

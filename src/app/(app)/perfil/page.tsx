@@ -6,14 +6,51 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Loader2, ShieldCheck, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useAuth } from "@/components/auth-provider";
+
+function normalizar(texto: string) {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
 
 export default function PerfilPage() {
   const router = useRouter();
   const { user, loading } = useAuth();
-  const [confirmando, setConfirmando] = useState(false);
+  const [modalAberto, setModalAberto] = useState(false);
+  const [nomeDigitado, setNomeDigitado] = useState("");
+  const [fraseDigitada, setFraseDigitada] = useState("");
   const [excluindo, setExcluindo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+
+  const primeiroNome = (user?.name || user?.email?.split("@")[0] || "")
+    .trim()
+    .split(/[\s._-]+/)[0];
+  const nomeCorreto =
+    primeiroNome.length > 0 && normalizar(nomeDigitado) === normalizar(primeiroNome);
+  const fraseCorreta = normalizar(fraseDigitada) === "excluir minha conta";
+  const podeExcluir = nomeCorreto && fraseCorreta && !excluindo;
+
+  function fecharModal() {
+    if (excluindo) return;
+    setModalAberto(false);
+    setNomeDigitado("");
+    setFraseDigitada("");
+    setErro(null);
+  }
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
@@ -122,54 +159,103 @@ export default function PerfilPage() {
           Depois de excluir, não tem como recuperar.
         </p>
 
-        {erro ? (
-          <p
-            role="alert"
-            className="mt-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
-          >
-            {erro}
-          </p>
-        ) : null}
-
-        {!confirmando ? (
-          <Button
-            type="button"
-            variant="destructive"
-            className="mt-4"
-            onClick={() => {
-              setErro(null);
-              setConfirmando(true);
-            }}
-          >
-            <Trash2 data-icon="inline-start" /> Excluir minha conta para sempre
-          </Button>
-        ) : (
-          <div className="mt-4 flex flex-col gap-2">
-            <p className="text-sm font-medium">
-              Tem certeza? Não dá para desfazer. Toque em Excluir para confirmar.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="destructive"
-                onClick={excluirConta}
-                disabled={excluindo}
-              >
-                {excluindo ? "Excluindo…" : "Sim, excluir tudo para sempre"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setConfirmando(false)}
-                disabled={excluindo}
-              >
-                Cancelar
-              </Button>
-            </div>
-          </div>
-        )}
+        <Button
+          type="button"
+          variant="destructive"
+          className="mt-4"
+          onClick={() => {
+            setErro(null);
+            setNomeDigitado("");
+            setFraseDigitada("");
+            setModalAberto(true);
+          }}
+        >
+          <Trash2 data-icon="inline-start" /> Excluir minha conta para sempre
+        </Button>
       </section>
       </div>
+
+      <Dialog
+        open={modalAberto}
+        onOpenChange={(open) => {
+          if (!open) fecharModal();
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="size-5" /> Excluir minha conta para sempre
+            </DialogTitle>
+            <DialogDescription>
+              Isso apaga <strong className="text-foreground">para sempre</strong> todos os seus
+              dados no OdontoFarma e encerra seu login. Depois de excluir, não tem como
+              recuperar. Sua conta do Google não é apagada.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="excluir-nome">
+                Para confirmar, escreva seu primeiro nome
+                {primeiroNome ? (
+                  <>
+                    {" "}
+                    (<span className="font-semibold">{primeiroNome}</span>)
+                  </>
+                ) : null}
+              </Label>
+              <Input
+                id="excluir-nome"
+                value={nomeDigitado}
+                onChange={(e) => setNomeDigitado(e.target.value)}
+                placeholder="Seu primeiro nome"
+                autoComplete="off"
+                disabled={excluindo}
+                aria-invalid={nomeDigitado.length > 0 && !nomeCorreto}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="excluir-frase">
+                Agora digite{" "}
+                <span className="font-semibold">excluir minha conta</span>
+              </Label>
+              <Input
+                id="excluir-frase"
+                value={fraseDigitada}
+                onChange={(e) => setFraseDigitada(e.target.value)}
+                placeholder="excluir minha conta"
+                autoComplete="off"
+                disabled={excluindo}
+                aria-invalid={fraseDigitada.length > 0 && !fraseCorreta}
+              />
+            </div>
+            {erro ? (
+              <p
+                role="alert"
+                className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+              >
+                {erro}
+              </p>
+            ) : null}
+          </div>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={fecharModal} disabled={excluindo}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              className="bg-destructive text-white hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90"
+              onClick={excluirConta}
+              disabled={!podeExcluir}
+            >
+              <Trash2 data-icon="inline-start" />
+              {excluindo ? "Excluindo…" : "Excluir minha conta para sempre"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

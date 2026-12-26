@@ -55,11 +55,11 @@ export default function TccPage() {
         </p>
       </header>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div
           role="tablist"
           aria-label="Escolher documento"
-          className="grid flex-1 grid-cols-2 gap-2 rounded-xl border border-border bg-muted/40 p-1.5 sm:max-w-md"
+          className="grid w-full grid-cols-2 gap-2 rounded-xl border border-border bg-muted/40 p-1.5"
         >
           {(Object.entries(DOCUMENTOS) as [DocumentoId, (typeof DOCUMENTOS)[DocumentoId]][]).map(
             ([id, item]) => {
@@ -100,7 +100,7 @@ export default function TccPage() {
         <Button
           variant="outline"
           size="lg"
-          className="min-h-12"
+          className="h-auto min-h-12 w-full justify-center px-4 py-2 text-base sm:min-h-full"
           nativeButton={false}
           render={
             <a href={documento.src} target="_blank" rel="noopener noreferrer" />

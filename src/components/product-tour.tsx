@@ -36,7 +36,7 @@ const PASSOS: PassoTour[] = [
   {
     titulo: "Calculadora",
     descricao:
-      "Calcule doses e volumes por peso. O app mostra o limite máximo e bloqueia doses acima do permitido.",
+      "Fluxo guiado em etapas: paciente, segurança, escolha entre Medicamento e Anestésico nos cartões grandes, produto, dose e resultado com passo a passo.",
     desktop: "nav-calculadora",
     mobile: "nav-calculadora",
     abrirMenuMovel: true,

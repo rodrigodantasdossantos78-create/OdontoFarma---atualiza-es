@@ -24,7 +24,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -36,7 +35,6 @@ import {
 import { toast } from "sonner";
 import {
   RotateCcw,
-  Save,
   Calculator as CalculatorIcon,
   AlertTriangle,
   CheckCircle2,
@@ -50,6 +48,10 @@ import {
   ShieldCheck,
   ChevronLeft,
   ChevronRight,
+  Pill,
+  Search,
+  User,
+  Scale,
 } from "lucide-react";
 import {
   saveCalculo,
@@ -80,6 +82,12 @@ export default function CalculadoraPage() {
   const [pacienteSel, setPacienteSel] = useState("");
   const [orientacaoAberta, setOrientacaoAberta] = useState(false);
   const [etapa, setEtapa] = useState(0);
+  // Subetapas do cálculo: 0 = tipo (medicamento/anestésico),
+  // 1 = produto + apresentação, 2 = dose. Uma decisão por vez.
+  const [subEtapa, setSubEtapa] = useState(0);
+  const [modoEscolhido, setModoEscolhido] = useState(false);
+  const [buscaProduto, setBuscaProduto] = useState("");
+  const [erroEtapa, setErroEtapa] = useState<string | null>(null);
   const [alergias, setAlergias] = useState("");
   const [condicoes, setCondicoes] = useState("");
   const [medicamentosUso, setMedicamentosUso] = useState("");
@@ -110,6 +118,13 @@ export default function CalculadoraPage() {
       ),
     [modo]
   );
+  const produtosVisiveis = useMemo(() => {
+    const termo = buscaProduto.trim().toLowerCase();
+    if (!termo) return medicamentosFiltrados;
+    return medicamentosFiltrados.filter((m) =>
+      `${m.nome} ${m.categoria} ${m.principioAtivo}`.toLowerCase().includes(termo)
+    );
+  }, [medicamentosFiltrados, buscaProduto]);
   const med = useMemo(() => medicamentos.find((m) => m.id === medId), [medId]);
   const topico = med ? med.doseMgKgPorDose.max === 0 : false;
   const anestesico = modo === "anestesico";
@@ -343,6 +358,10 @@ export default function CalculadoraPage() {
     setPesoConfirmado(false);
     setRiscoConfirmado(false);
     setEtapa(0);
+    setSubEtapa(0);
+    setModoEscolhido(false);
+    setBuscaProduto("");
+    setErroEtapa(null);
     setResultado(null);
     setErros([]);
   }
@@ -356,6 +375,7 @@ export default function CalculadoraPage() {
       setErros([erroDataPesagem]);
       toast.error(erroDataPesagem);
       setEtapa(1);
+      setSubEtapa(0);
       return;
     }
     if (pesoBloqueado) {
@@ -475,95 +495,205 @@ export default function CalculadoraPage() {
     }
   }
 
-  return (
-    <div className="flex flex-col gap-6">
-      {etapa === 2 && (
-        <Tabs value={modo} onValueChange={(v) => {
-          if (!v) return;
-          setModo(v as "medicamento" | "anestesico");
-          setMedId("");
-          setApId("");
-          setDoseMgKg("");
-          setDosesPorDia("");
-          setDuracao("");
-          setTubetesProcedimento("");
-          setResultado(null);
-          setErros([]);
-        }}>
-          <TabsList>
-            <TabsTrigger value="medicamento">Medicamento</TabsTrigger>
-            <TabsTrigger value="anestesico">Anestésico</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      )}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Calculadora farmacológica</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Fluxo guiado: identifique o paciente, confira a segurança, escolha o produto e revise o resultado.
+  function selecionarModo(novoModo: "medicamento" | "anestesico") {
+    if (novoModo !== modo) {
+      setMedId("");
+      setApId("");
+      setDoseMgKg("");
+      setDosesPorDia("");
+      setDuracao("");
+      setTubetesProcedimento("");
+      setResultado(null);
+      setErros([]);
+    }
+    setModo(novoModo);
+    setModoEscolhido(true);
+    setBuscaProduto("");
+    setErroEtapa(null);
+  }
+
+  function selecionarProduto(m: Medicamento) {
+    setMedId(m.id);
+    setDoseMgKg(modo === "anestesico" ? String(m.doseMgKgPorDose.max) : "");
+    setDosesPorDia("");
+    setApId(m.apresentacoes.length === 1 ? m.apresentacoes[0].id : modo === "anestesico" ? (m.apresentacoes[0]?.id ?? "") : "");
+    setResultado(null);
+    setErros([]);
+    setErroEtapa(null);
+  }
+
+  function falharEtapa(mensagem: string, focoId?: string) {
+    setErroEtapa(mensagem);
+    toast.error(mensagem);
+    if (focoId) document.getElementById(focoId)?.focus();
+  }
+
+  function avancar() {
+    setErroEtapa(null);
+    if (etapa === 0) {
+      if (!(Number(peso) > 0)) return falharEtapa("Informe o peso da criança para continuar.", "peso");
+      setEtapa(1);
+      return;
+    }
+    if (etapa === 1) {
+      const erro = validarDataPesagem(dataPesagem);
+      if (erro) {
+        setErroPesagem(erro);
+        return falharEtapa(erro, "dataPesagem");
+      }
+      setErroPesagem(null);
+      if (pesoBloqueado) {
+        return falharEtapa("Pesagem com mais de 90 dias: confirme o peso atual para continuar.");
+      }
+      setEtapa(2);
+      setSubEtapa(0);
+      return;
+    }
+    if (etapa === 2 && subEtapa === 0) {
+      if (!modoEscolhido) return falharEtapa("Escolha Medicamento ou Anestésico para continuar.");
+      setSubEtapa(1);
+      return;
+    }
+    if (etapa === 2 && subEtapa === 1) {
+      if (!med) return falharEtapa(anestesico ? "Toque em um anestésico para selecionar." : "Toque em um medicamento para selecionar.");
+      if (topico) return falharEtapa("Medicamento de uso tópico: não há cálculo sistêmico aplicável. Confirme a posologia na bula.");
+      if (!apId) return falharEtapa("Escolha a apresentação para continuar.");
+      setSubEtapa(2);
+      return;
+    }
+    if (etapa === 2 && subEtapa === 2) {
+      if (!(Number(doseMgKg) > 0)) return falharEtapa("Informe a dose em mg/kg para calcular.");
+      if (!anestesico && !(Number(dosesPorDia) > 0)) return falharEtapa("Informe quantas doses por dia.");
+      if (!anestesico && !(Number(duracao) > 0)) return falharEtapa("Informe a duração em dias.");
+      handleCalcular();
+    }
+  }
+
+  function voltar() {
+    setErroEtapa(null);
+    setErros([]);
+    if (etapa === 3) {
+      setEtapa(2);
+      setSubEtapa(2);
+    } else if (etapa === 2 && subEtapa > 0) {
+      setSubEtapa(subEtapa - 1);
+    } else if (etapa === 2) {
+      setEtapa(1);
+    } else if (etapa === 1) {
+      setEtapa(0);
+    }
+  }
+
+  // Ao trocar de etapa, volta ao topo da área principal.
+  useEffect(() => {
+    document.querySelector("[data-app-main]")?.scrollTo({ top: 0 });
+  }, [etapa, subEtapa]);
+
+  const passosFluxo = [
+    { titulo: "Paciente", pergunta: "Quem é o paciente?", ajuda: "Nome, idade e peso atual da criança." },
+    { titulo: "Segurança", pergunta: "Confira a segurança", ajuda: "Data da última pesagem, alergias e condições clínicas." },
+    { titulo: "Tipo", pergunta: "O que você vai calcular?", ajuda: "Escolha uma das duas opções para continuar." },
+    {
+      titulo: "Produto",
+      pergunta: anestesico ? "Qual anestésico?" : "Qual medicamento?",
+      ajuda: "Toque em um cartão para selecionar e confira a apresentação.",
+    },
+    { titulo: "Dose", pergunta: "Qual a dose?", ajuda: "Confira os limites — o app bloqueia acima do permitido." },
+    { titulo: "Resultado", pergunta: "Resultado do cálculo", ajuda: "Confira o passo a passo antes de administrar." },
+  ];
+  const passoAtual = etapa === 0 ? 0 : etapa === 1 ? 1 : etapa === 2 ? 2 + subEtapa : 5;
+  const passo = passosFluxo[passoAtual];
+
+  return (
+    <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center gap-5 py-2 sm:py-4 lg:max-w-5xl lg:gap-6">
+      {/* Progresso do fluxo */}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Calculadora · Etapa {passoAtual + 1} de {passosFluxo.length} · {passo.titulo}
           </p>
+          <Button variant="ghost" size="sm" onClick={resetar} className="shrink-0">
+            <RotateCcw data-icon="inline-start" />
+            Limpar
+          </Button>
         </div>
-        <Button variant="outline" size="sm" onClick={resetar} className="w-fit">
-          <RotateCcw data-icon="inline-start" />
-          Limpar
-        </Button>
+        <div
+          className="flex gap-1.5"
+          role="progressbar"
+          aria-label="Progresso do cálculo"
+          aria-valuemin={1}
+          aria-valuemax={passosFluxo.length}
+          aria-valuenow={passoAtual + 1}
+        >
+          {passosFluxo.map((p, i) => (
+            <span
+              key={p.titulo}
+              className={`h-2.5 flex-1 rounded-full transition-all duration-500 ${
+                i <= passoAtual ? "bg-primary" : "bg-muted"
+              }`}
+            />
+          ))}
+        </div>
+        <div className="hidden justify-between text-xs text-muted-foreground sm:flex">
+          {passosFluxo.map((p, i) => (
+            <span key={p.titulo} className={i === passoAtual ? "font-bold text-primary" : i < passoAtual ? "font-medium text-foreground" : ""}>
+              {i < passoAtual ? "✓ " : ""}
+              {p.titulo}
+            </span>
+          ))}
+        </div>
       </div>
 
-      <ol className="grid gap-2 sm:grid-cols-4">
-        {[
-          { titulo: "Paciente", desc: "Identificação" },
-          { titulo: "Segurança", desc: "Alergias e condições" },
-          { titulo: "Cálculo", desc: "Produto e dose" },
-          { titulo: "Resultado", desc: "Conferência" },
-        ].map((p, i) => {
-          const ativo = etapa === i;
-          const concluido = etapa > i;
-          const podeVoltar = i <= etapa && (i < 3 || !!resultado);
-          return (
-            <li key={p.titulo}>
-              <button
-                type="button"
-                onClick={() => podeVoltar && setEtapa(i)}
-                disabled={!podeVoltar}
-                className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors ${
-                  ativo
-                    ? "border-primary/40 bg-primary/10"
-                    : concluido
-                      ? "border-border/70 bg-muted/20"
-                      : "border-border/60 bg-transparent opacity-60"
-                }`}
-              >
-                <span
-                  className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                    ativo || concluido
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-muted text-muted-foreground"
-                  }`}
-                >
-                  {concluido ? <CheckCircle2 className="size-3.5" /> : i + 1}
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-sm font-medium leading-tight">{p.titulo}</span>
-                  <span className="block text-xs leading-tight text-muted-foreground">{p.desc}</span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+      {/* Resumo do paciente sempre visível depois da primeira etapa */}
+      {etapa > 0 && Number(peso) > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1.5 font-medium">
+            <User className="size-4 text-primary" />
+            {nome.trim() || "Paciente"}
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 font-medium">
+            <Scale className="size-4 text-primary" />
+            {fmtNumero(Number(peso))} kg
+          </span>
+          {idadeValor && (
+            <span className="rounded-full border border-border bg-card px-3 py-1.5 font-medium">
+              {fmtNumero(Number(idadeValor))} {idadeUnidade}
+            </span>
+          )}
+          {dataPesagem && (
+            <span className="rounded-full border border-border bg-card px-3 py-1.5 font-medium">
+              Pesagem: {new Date(`${dataPesagem}T12:00:00`).toLocaleDateString("pt-BR")}
+            </span>
+          )}
+          {etapa === 2 && modoEscolhido && (
+            <span className="rounded-full border border-primary/30 bg-primary/10 px-3 py-1.5 font-semibold text-primary">
+              {anestesico ? "Anestésico" : "Medicamento"}
+              {med ? ` · ${med.nome}` : ""}
+            </span>
+          )}
+        </div>
+      )}
 
-      <div className="grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
-        <Card className="surface-hover">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <span className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <CalculatorIcon className="size-4" />
-              </span>
-              Dados clínicos
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-5">
+      <div key={`${etapa}-${subEtapa}`} className="animate-fade-in flex flex-col gap-5">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">{passo.pergunta}</h2>
+          <p className="mt-1 text-muted-foreground lg:text-lg">{passo.ajuda}</p>
+        </div>
+
+        {erroEtapa && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-2xl border border-destructive/50 bg-destructive/10 p-4 font-medium text-destructive"
+          >
+            <AlertTriangle className="mt-0.5 size-5 shrink-0" />
+            <span>{erroEtapa}</span>
+          </div>
+        )}
+
+        {(etapa === 0 || etapa === 1) && (
+          <Card>
+            <CardContent className="flex flex-col gap-5 p-5 sm:p-6 lg:p-8 [&_input]:h-14 [&_input]:rounded-xl [&_input]:text-lg [&_textarea]:min-h-20 [&_textarea]:rounded-xl [&_label]:text-base">
             {etapa === 0 && (
             <div className="grid gap-4 sm:grid-cols-2">
               {pacientes.length > 0 && (
@@ -574,7 +704,7 @@ export default function CalculadoraPage() {
                       value={pacienteSel}
                       onValueChange={(v) => v && carregarPaciente(v)}
                     >
-                      <SelectTrigger className="w-full">
+                      <SelectTrigger className="h-14 w-full rounded-xl text-base">
                         <SelectValue>
                           {(v: string | null) =>
                             v ? pacientes.find((p) => p.id === v)?.nome ?? v : "Selecione para reutilizar"
@@ -625,15 +755,24 @@ export default function CalculadoraPage() {
                 <Label htmlFor="idade">Idade</Label>
                 <div className="flex gap-2">
                   <Input id="idade" type="number" min={0} value={idadeValor} onChange={(e) => setIdadeValor(e.target.value)} className="flex-1" />
-                  <Select value={idadeUnidade} onValueChange={(v) => v && setIdadeUnidade(v as "meses" | "anos")}>
-                    <SelectTrigger className="w-28">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="meses">Meses</SelectItem>
-                      <SelectItem value="anos">Anos</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <div className="flex shrink-0 gap-1 rounded-xl border border-border bg-card p-1" role="radiogroup" aria-label="Unidade da idade">
+                    {(["anos", "meses"] as const).map((u) => (
+                      <button
+                        key={u}
+                        type="button"
+                        role="radio"
+                        aria-checked={idadeUnidade === u}
+                        onClick={() => setIdadeUnidade(u)}
+                        className={`h-12 rounded-lg px-4 text-base font-semibold capitalize transition-all ${
+                          idadeUnidade === u
+                            ? "bg-primary text-primary-foreground shadow"
+                            : "text-muted-foreground hover:bg-muted"
+                        }`}
+                      >
+                        {u}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
               <div className="flex flex-col gap-2">
@@ -642,7 +781,6 @@ export default function CalculadoraPage() {
               </div>
             </div>
             )}
-
             {etapa === 1 && (
               <div className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
@@ -751,53 +889,161 @@ export default function CalculadoraPage() {
                 </div>
               </div>
             )}
+            </CardContent>
+          </Card>
+        )}
 
-            {etapa === 2 && (
-              <>
-            <div className="flex flex-col gap-2">
-              <Label>{anestesico ? "Anestésico" : "Medicamento"}</Label>
-              <Select
-                value={medId}
-                onValueChange={(v) => {
-                  setMedId(v ?? "");
-                  setApId("");
-                  setDoseMgKg("");
-                  setDosesPorDia("");
-                  if (v && modo === "anestesico") {
-                    const m = medicamentos.find((x) => x.id === v);
-                    if (m) {
-                      setDoseMgKg(String(m.doseMgKgPorDose.max));
-                      if (m.apresentacoes.length) setApId(m.apresentacoes[0].id);
-                    }
-                  }
-                }}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue>
-                    {(v: string | null) =>
-                      v
-                        ? medicamentos.find((m) => m.id === v)?.nome ?? v
-                        : anestesico
-                          ? "Selecione um anestésico"
-                          : "Selecione um medicamento"
-                    }
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {medicamentosFiltrados.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.nome}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {anestesico && (
-                <p className="text-xs text-muted-foreground">
-                  Selecione nesta lista ou clicando em um cartão do Comparador de anestésicos.
+        {etapa === 2 && subEtapa === 0 && (
+          <div className="grid gap-4 sm:grid-cols-2" role="radiogroup" aria-label="Tipo de cálculo">
+            {(
+              [
+                {
+                  valor: "medicamento" as const,
+                  titulo: "Medicamento",
+                  descricao: "Analgésicos, antibióticos e outros: dose em mg e volume em mL por administração.",
+                  Icone: Pill,
+                },
+                {
+                  valor: "anestesico" as const,
+                  titulo: "Anestésico",
+                  descricao: "Anestésicos locais: dose máxima e quantos tubetes podem ser aplicados.",
+                  Icone: Syringe,
+                },
+              ]
+            ).map(({ valor, titulo, descricao, Icone }) => {
+              const selecionado = modoEscolhido && modo === valor;
+              return (
+                <button
+                  key={valor}
+                  type="button"
+                  role="radio"
+                  aria-checked={selecionado}
+                  onClick={() => selecionarModo(valor)}
+                  className={`relative flex min-h-44 flex-col items-start gap-3 rounded-3xl border-2 p-6 text-left transition-all sm:min-h-52 lg:p-8 ${
+                    selecionado
+                      ? "border-primary bg-primary/10 shadow-lg ring-4 ring-primary/20"
+                      : "border-border bg-card hover:border-primary/50 hover:bg-primary/5"
+                  }`}
+                >
+                  {selecionado && (
+                    <span className="absolute right-4 top-4 flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                      <CheckCircle2 className="size-5" />
+                    </span>
+                  )}
+                  <span
+                    className={`flex size-16 items-center justify-center rounded-2xl ${
+                      selecionado ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary"
+                    }`}
+                  >
+                    <Icone className="size-8" />
+                  </span>
+                  <span className="text-2xl font-bold lg:text-3xl">{titulo}</span>
+                  <span className="leading-relaxed text-muted-foreground">{descricao}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {etapa === 2 && subEtapa === 1 && (
+          <div className="flex flex-col gap-5">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={buscaProduto}
+                onChange={(e) => setBuscaProduto(e.target.value)}
+                placeholder={anestesico ? "Buscar anestésico…" : "Buscar medicamento…"}
+                aria-label="Buscar produto"
+                className="h-14 rounded-2xl pl-12 text-lg"
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label={anestesico ? "Anestésicos" : "Medicamentos"}>
+              {produtosVisiveis.map((m) => {
+                const selecionado = m.id === medId;
+                const limiteCard = anestesico
+                  ? comparadorAnestesicos.find((x) => x.med.id === m.id)?.limite
+                  : undefined;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selecionado}
+                    onClick={() => selecionarProduto(m)}
+                    className={`relative flex min-h-24 flex-col items-start gap-1 rounded-2xl border-2 p-4 text-left transition-all lg:p-5 ${
+                      selecionado
+                        ? "border-primary bg-primary/10 shadow-md ring-4 ring-primary/20"
+                        : "border-border bg-card hover:border-primary/50 hover:bg-primary/5"
+                    }`}
+                  >
+                    {selecionado && (
+                      <span className="absolute right-3 top-3 flex size-7 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                        <CheckCircle2 className="size-4" />
+                      </span>
+                    )}
+                    <span className="pr-8 text-lg font-bold leading-snug">{m.nome}</span>
+                    <span className="text-sm text-muted-foreground">{m.categoria}</span>
+                    {limiteCard ? (
+                      <span className="mt-1 rounded-full bg-primary/10 px-2.5 py-1 text-sm font-semibold text-primary">
+                        Até {limiteCard.tubetes} tubete(s) · {fmtNumero(limiteCard.mgMaximo)} mg
+                      </span>
+                    ) : m.doseMgKgPorDose.max > 0 ? (
+                      <span className="mt-1 text-sm text-muted-foreground">
+                        {fmtNumero(m.doseMgKgPorDose.min)}–{fmtNumero(m.doseMgKgPorDose.max)} mg/kg/dose
+                      </span>
+                    ) : (
+                      <span className="mt-1 text-sm text-muted-foreground">Uso tópico</span>
+                    )}
+                  </button>
+                );
+              })}
+              {produtosVisiveis.length === 0 && (
+                <p className="rounded-2xl border border-dashed border-border p-6 text-center text-muted-foreground sm:col-span-2">
+                  Nenhum produto encontrado para “{buscaProduto}”.
                 </p>
               )}
             </div>
 
+            {med && (
+              <div className="animate-fade-in flex flex-col gap-3">
+                <h3 className="text-lg font-bold">Apresentação</h3>
+                {topico ? (
+                  <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                    Medicamento de uso tópico. Não há cálculo sistêmico aplicável; confirme a posologia na bula.
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Apresentação">
+                    {med.apresentacoes.map((a) => {
+                      const selecionada = a.id === apId;
+                      return (
+                        <button
+                          key={a.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={selecionada}
+                          onClick={() => {
+                            setApId(a.id);
+                            setErroEtapa(null);
+                          }}
+                          className={`min-h-14 rounded-2xl border-2 px-5 py-3 text-base font-semibold transition-all ${
+                            selecionada
+                              ? "border-primary bg-primary text-primary-foreground shadow-md"
+                              : "border-border bg-card hover:border-primary/50 hover:bg-primary/5"
+                          }`}
+                        >
+                          {rotuloApresentacao(a)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {etapa === 2 && subEtapa === 2 && (
+          <div className="flex flex-col gap-5 [&_input]:h-14 [&_input]:rounded-xl [&_input]:text-lg [&_label]:text-base">
             {med && (
               <div className="flex flex-col gap-4 rounded-2xl border border-border/70 bg-muted/30 p-4">
                 {topico ? (
@@ -806,27 +1052,6 @@ export default function CalculadoraPage() {
                   </div>
                 ) : (
                   <>
-                    <div className="flex flex-col gap-2">
-                      <Label>Apresentação</Label>
-                      <Select value={apId} onValueChange={(v) => setApId(v ?? "")}>
-                        <SelectTrigger className="w-full">
-                          <SelectValue>
-                            {(v: string | null) => {
-                              const a = v ? med.apresentacoes.find((x) => x.id === v) : undefined;
-                              return a ? rotuloApresentacao(a) : "Selecione uma apresentação";
-                            }}
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          {med.apresentacoes.map((a) => (
-                            <SelectItem key={a.id} value={a.id}>
-                              {rotuloApresentacao(a)}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div className="flex flex-col gap-2">
                         <Label>{anestesico ? "Dose (mg/kg)" : "Dose (mg/kg)"}</Label>
@@ -840,6 +1065,24 @@ export default function CalculadoraPage() {
                           placeholder={`${fmtNumero(med.doseMgKgPorDose.min)}-${fmtNumero(med.doseMgKgPorDose.max)}`}
                           className={bloqueado ? "border-destructive focus-visible:ring-destructive" : ""}
                         />
+                        {!anestesico && med.doseMgKgPorDose.min < med.doseMgKgPorDose.max && (
+                          <div className="flex flex-wrap gap-2">
+                            {[med.doseMgKgPorDose.min, med.doseMgKgPorDose.max].map((v) => (
+                              <button
+                                key={v}
+                                type="button"
+                                onClick={() => setDoseMgKg(String(v))}
+                                className={`min-h-11 rounded-xl border-2 px-4 font-semibold transition-all ${
+                                  Number(doseMgKg) === v
+                                    ? "border-primary bg-primary text-primary-foreground"
+                                    : "border-border bg-card hover:border-primary/50"
+                                }`}
+                              >
+                                {fmtNumero(v)} mg/kg
+                              </button>
+                            ))}
+                          </div>
+                        )}
                         {anestesico && (
                           <p className={bloqueado ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
                             {bloqueado
@@ -974,7 +1217,6 @@ export default function CalculadoraPage() {
                 )}
               </div>
             )}
-
             {(alergias.trim() || condicoes.trim() || medicamentosUso.trim()) && (
               <div className="rounded-xl border border-border/70 bg-muted/30 p-3 text-xs text-muted-foreground">
                 <p className="font-semibold text-foreground">Dados de segurança informados</p>
@@ -1033,114 +1275,73 @@ export default function CalculadoraPage() {
                 </span>
               </div>
             )}
-            {!topico && (
-              <Button
-                onClick={handleCalcular}
-                className="w-full"
-                size="lg"
-                disabled={bloqueado || excedeProcedimento || pesoBloqueado || alergiaCritica}
-              >
-                <Save data-icon="inline-start" />
-                Calcular e salvar
-              </Button>
-            )}
-              </>
-            )}
-
-            {etapa === 3 && resultado && (
-              <div className="flex flex-col gap-4">
-                <div className="rounded-2xl border border-primary/25 bg-primary/5 p-4">
-                  <p className="text-xs text-muted-foreground">Cálculo concluído para</p>
-                  <p className="text-lg font-semibold">{nome.trim() || "Paciente"}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {med?.nome} · {fmtNumero(resultado.mgPorDose)} mg · {fmtNumero(resultado.mlPorDose)} mL
-                    {anestesico ? ` · ${tubetesCalculados} tubete(s)` : ""}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
-                  <p className="font-semibold text-amber-900 dark:text-amber-100">Conferência profissional obrigatória</p>
-                  <p className="mt-1 leading-relaxed">
-                    Verifique a condição clínica, a dose acumulada, a formulação e as recomendações da
-                    referência antes de administrar. O resultado não é uma autorização automática.
-                  </p>
-                </div>
+          {anestesico && comparadorAnestesicos.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Syringe className="size-5 text-primary" />
+                  Comparador de anestésicos
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-2">
                 <p className="text-xs text-muted-foreground">
-                  O cálculo foi salvo no histórico deste dispositivo.
+                  Para {fmtNumero(Number(peso))} kg · tubetes de 1,8 mL, arredondado para baixo.
                 </p>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-4">
-              {etapa > 0 ? (
-                <Button variant="outline" onClick={() => setEtapa((e) => Math.max(0, e - 1))}>
-                  <ChevronLeft data-icon="inline-start" />
-                  Voltar
-                </Button>
-              ) : (
-                <span />
-              )}
-              {etapa === 0 && (
-                <Button
-                  className="ml-auto"
-                  onClick={() => {
-                    if (!(Number(peso) > 0)) {
-                      toast.error("Informe o peso para continuar.");
-                      return;
-                    }
-                    setEtapa(1);
-                  }}
-                >
-                  Próximo
-                  <ChevronRight data-icon="inline-end" />
-                </Button>
-              )}
-              {etapa === 1 && (
-                <Button
-                  className="ml-auto"
-                  onClick={() => {
-                    const erro = validarDataPesagem(dataPesagem);
-                    if (erro) {
-                      setErroPesagem(erro);
-                      toast.error(erro);
-                      document.getElementById("dataPesagem")?.focus();
-                      return;
-                    }
-                    setErroPesagem(null);
-                    setEtapa(2);
-                  }}
-                >
-                  Próximo
-                  <ChevronRight data-icon="inline-end" />
-                </Button>
-              )}
-              {etapa === 3 && (
-                <Button variant="outline" className="ml-auto" onClick={resetar}>
-                  <RotateCcw data-icon="inline-start" />
-                  Novo cálculo
-                </Button>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-
-        <div className="flex flex-col gap-6">
-          {erros.length > 0 && (
-            <Card className="border-destructive/40 bg-destructive/5">
-              <CardContent className="p-5">
-                <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-destructive">
-                  <AlertTriangle className="size-4" />
-                  Verifique os dados
-                </div>
-                <ul className="list-disc flex flex-col gap-1 pl-5 text-sm text-destructive">
-                  {erros.map((e, i) => (
-                    <li key={i}>{e}</li>
-                  ))}
-                </ul>
+                {comparadorAnestesicos.map(({ med: m, limite }) => {
+                  const ativo = m.id === medId;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        setMedId(m.id);
+                        setApId(m.apresentacoes[0]?.id ?? "");
+                        setDoseMgKg(String(m.doseMgKgPorDose.max));
+                        setResultado(null);
+                        setErros([]);
+                      }}
+                      className={
+                        ativo
+                          ? "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/40 bg-primary/10 p-3 text-left"
+                          : "flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/20 p-3 text-left transition-colors hover:bg-muted/40"
+                      }
+                    >
+                      <span className="min-w-0 flex-1 text-sm font-medium">{m.nome}</span>
+                      <span className="flex items-center gap-2 text-xs">
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 font-semibold text-primary">
+                          {limite.tubetes} tubetes
+                        </span>
+                        <span className="text-muted-foreground">{fmtNumero(limite.mgMaximo)} mg</span>
+                      </span>
+                    </button>
+                  );
+                })}
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <TrendingUp className="size-3.5" />
+                  Clique em um anestésico para usá-lo no cálculo.
+                </p>
               </CardContent>
             </Card>
           )}
+          </div>
+        )}
 
-          {resultado ? (
+        {etapa === 3 && resultado && (
+          <div className="flex flex-col gap-5">
+            <div className="rounded-3xl border border-primary/25 bg-primary/5 p-5 lg:p-6">
+              <p className="flex items-center gap-2 font-semibold text-primary">
+                <CheckCircle2 className="size-5" /> Cálculo concluído e salvo no histórico
+              </p>
+              <p className="mt-2 text-lg">
+                <strong>{nome.trim() || "Paciente"}</strong> · {med?.nome} · {fmtNumero(resultado.mgPorDose)} mg ·{" "}
+                {fmtNumero(resultado.mlPorDose)} mL
+                {anestesico ? ` · até ${tubetesCalculados} tubete(s)` : ""}
+              </p>
+              <div className="mt-3 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                <strong>Conferência profissional obrigatória:</strong> verifique a condição clínica, a dose
+                acumulada e a formulação antes de administrar. O resultado não é uma autorização automática.
+              </div>
+            </div>
             <Card className="overflow-hidden">
               <CardHeader className="bg-muted/40">
                 <CardTitle className="flex flex-wrap items-center gap-2">
@@ -1311,18 +1512,6 @@ export default function CalculadoraPage() {
                 </p>
               </CardContent>
             </Card>
-          ) : (
-            <Card className="border-dashed">
-              <CardContent className="flex min-h-56 flex-col items-center justify-center p-8 text-center">
-                <CalculatorIcon className="mb-3 size-10 text-muted-foreground" />
-                <p className="font-semibold">Aguardando cálculo</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Preencha os dados clínicos e clique em calcular.
-                </p>
-              </CardContent>
-            </Card>
-          )}
-
           {anestesico && comparadorAnestesicos.length > 0 && (
             <Card>
               <CardHeader>
@@ -1371,7 +1560,57 @@ export default function CalculadoraPage() {
               </CardContent>
             </Card>
           )}
-        </div>
+          </div>
+        )}
+
+        {erros.length > 0 && etapa !== 3 && (
+          <div role="alert" className="rounded-2xl border border-destructive/40 bg-destructive/5 p-4 text-destructive">
+            <p className="mb-1 flex items-center gap-2 font-semibold">
+              <AlertTriangle className="size-5" /> Verifique os dados
+            </p>
+            <ul className="list-disc pl-6">
+              {erros.map((e, i) => (
+                <li key={i}>{e}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+
+      {/* Rodapé fixo de navegação do fluxo */}
+      <div className="sticky bottom-3 z-10 flex items-center gap-3 rounded-3xl border border-border bg-card/95 p-3 shadow-xl backdrop-blur sm:bottom-4">
+        {passoAtual > 0 ? (
+          <Button variant="outline" onClick={voltar} className="h-14 shrink-0 rounded-2xl px-5 text-base font-semibold sm:px-7">
+            <ChevronLeft data-icon="inline-start" />
+            Voltar
+          </Button>
+        ) : (
+          <span className="hidden sm:block" />
+        )}
+        {etapa === 3 ? (
+          <Button onClick={resetar} className="ml-auto h-14 flex-1 rounded-2xl text-base font-bold sm:max-w-xs">
+            <RotateCcw data-icon="inline-start" />
+            Novo cálculo
+          </Button>
+        ) : (
+          <Button
+            onClick={avancar}
+            disabled={etapa === 2 && subEtapa === 2 && (bloqueado || excedeProcedimento || pesoBloqueado || alergiaCritica || topico)}
+            className="ml-auto h-14 flex-1 rounded-2xl text-base font-bold sm:max-w-xs"
+          >
+            {etapa === 2 && subEtapa === 2 ? (
+              <>
+                <CalculatorIcon data-icon="inline-start" />
+                Calcular e salvar
+              </>
+            ) : (
+              <>
+                Continuar
+                <ChevronRight data-icon="inline-end" />
+              </>
+            )}
+          </Button>
+        )}
       </div>
 
       <Dialog open={orientacaoAberta} onOpenChange={setOrientacaoAberta}>
@@ -1397,7 +1636,6 @@ export default function CalculadoraPage() {
     </div>
   );
 }
-
 /**
  * Rótulo da apresentação com a concentração quando houver:
  * "Suspensão oral 100 mg/5 mL", "Comprimido 500 mg/comp".

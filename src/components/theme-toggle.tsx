@@ -38,7 +38,7 @@ export function ThemeToggle() {
   }
 
   return (
-    <Button variant="outline" size="sm" onClick={toggle} className="w-full justify-start gap-2">
+    <Button variant="outline" size="sm" onClick={toggle} className="min-h-11 w-full justify-start gap-2">
       {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
       {dark ? "Tema claro" : "Tema escuro"}
     </Button>

@@ -3,7 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { Menu } from "lucide-react";
+import {
+  Calculator,
+  FileText,
+  GraduationCap,
+  LayoutDashboard,
+  Menu,
+  Pill,
+} from "lucide-react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { AppSidebar } from "@/components/layout/app-sidebar";
@@ -62,7 +70,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     data-tour="tour-menu"
                     aria-label="Abrir menu"
                     variant="ghost"
-                    size="icon"
+                    className="min-h-11 min-w-11"
                   />
                 }
               >
@@ -93,6 +101,39 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         >
           {children}
         </main>
+
+        {/* Barra inferior no celular: atalhos principais sempre à mão.
+            Fica no fluxo (não sobrepõe o conteúdo) e some no desktop,
+            onde o menu lateral assume. Histórico, TCC e Perfil seguem
+            no menu do topo. */}
+        <nav
+          aria-label="Navegação principal"
+          className="grid shrink-0 grid-cols-5 border-t border-border/70 bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
+        >
+          {[
+            { href: "/", rotulo: "Início", icone: LayoutDashboard },
+            { href: "/calculadora", rotulo: "Calcular", icone: Calculator },
+            { href: "/catalogo", rotulo: "Catálogo", icone: Pill },
+            { href: "/receitas", rotulo: "Receitas", icone: FileText },
+            { href: "/aprender", rotulo: "Aprender", icone: GraduationCap },
+          ].map((item) => {
+            const Icone = item.icone;
+            const ativo = pathname === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={ativo ? "page" : undefined}
+                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium ${
+                  ativo ? "text-primary" : "text-muted-foreground"
+                }`}
+              >
+                <Icone className="size-5" />
+                {item.rotulo}
+              </Link>
+            );
+          })}
+        </nav>
       </div>
 
       <ProductTour />

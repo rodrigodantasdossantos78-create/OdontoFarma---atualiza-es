@@ -12,14 +12,27 @@ import {
  * DADOS_ABERTOS_MEDICAMENTOS.csv (dados.anvisa.gov.br), baixado no
  * servidor e mantido em cache em memória por 12 h. Sem fonte de
  * terceiros e sem semear/salvar produto automaticamente.
+ *
+ * Primeira busca fria demorava ~30 s (download do CSV inteiro).
+ * Mitigações sem custo: download único compartilhado entre requisições
+ * simultâneas, pré-aquecimento ao abrir o Catálogo (?preaquecer=1)
+ * enquanto a pessoa lê a tela, cache vencido servindo se a ANVISA
+ * falhar na renovação (com aviso) e a data do arquivo oficial
+ * (Last-Modified) na resposta, para a tela mostrar de quando é a base.
  */
 export const maxDuration = 60;
 
-let cache: { csv: string; baixadoEm: number } | null = null;
+interface CacheAnvisa {
+  csv: string;
+  baixadoEm: number;
+  arquivoAtualizadoEm: string | null;
+}
+
+let cache: CacheAnvisa | null = null;
+let downloadEmAndamento: Promise<CacheAnvisa> | null = null;
 const CACHE_MS = 12 * 60 * 60 * 1000;
 
-async function baixarCsv(): Promise<string> {
-  if (cache && Date.now() - cache.baixadoEm < CACHE_MS) return cache.csv;
+async function baixarCsv(): Promise<CacheAnvisa> {
   const resposta = await fetch(ANVISA_CSV_URL, {
     signal: AbortSignal.timeout(60_000),
     headers: { accept: "text/csv" },
@@ -30,13 +43,53 @@ async function baixarCsv(): Promise<string> {
   const bytes = await resposta.arrayBuffer();
   // O arquivo oficial é publicado em Windows-1252 (ANSI), separador ";".
   const csv = new TextDecoder("windows-1252").decode(bytes);
-  cache = { csv, baixadoEm: Date.now() };
-  return csv;
+  const lastModified = resposta.headers.get("last-modified");
+  const atualizado = lastModified ? new Date(lastModified) : null;
+  cache = {
+    csv,
+    baixadoEm: Date.now(),
+    arquivoAtualizadoEm:
+      atualizado && !Number.isNaN(atualizado.getTime())
+        ? atualizado.toISOString()
+        : null,
+  };
+  return cache;
+}
+
+async function obterCsv(): Promise<{ dados: CacheAnvisa; desatualizado: boolean }> {
+  if (cache && Date.now() - cache.baixadoEm < CACHE_MS) {
+    return { dados: cache, desatualizado: false };
+  }
+  if (!downloadEmAndamento) {
+    downloadEmAndamento = baixarCsv().finally(() => {
+      downloadEmAndamento = null;
+    });
+  }
+  try {
+    return { dados: await downloadEmAndamento, desatualizado: false };
+  } catch (erro) {
+    if (cache) return { dados: cache, desatualizado: true };
+    throw erro;
+  }
 }
 
 export async function GET(req: NextRequest) {
   const user = getUserFromRequest(req);
   if (!user) return unauthorized();
+
+  if (req.nextUrl.searchParams.get("preaquecer") === "1") {
+    try {
+      const { dados, desatualizado } = await obterCsv();
+      return NextResponse.json({
+        ok: true,
+        desatualizado,
+        arquivoAtualizadoEm: dados.arquivoAtualizadoEm,
+        arquivoBaixadoEm: new Date(dados.baixadoEm).toISOString(),
+      });
+    } catch {
+      return NextResponse.json({ ok: false }, { status: 502 });
+    }
+  }
 
   const termo = (req.nextUrl.searchParams.get("q") ?? "").trim();
   if (termo.length < 3) {
@@ -57,19 +110,24 @@ export async function GET(req: NextRequest) {
     : 30;
 
   try {
-    const csv = await baixarCsv();
-    const busca = buscarNoCsvAnvisa(csv, termo, {
+    const { dados, desatualizado } = await obterCsv();
+    const busca = buscarNoCsvAnvisa(dados.csv, termo, {
       somenteRelevantes,
       limite,
       offset,
     });
-    return NextResponse.json({
-      fonte: ANVISA_FONTE,
-      fonteUrl: ANVISA_CSV_URL,
-      consultadoEm: new Date().toISOString(),
-      arquivoBaixadoEm: cache ? new Date(cache.baixadoEm).toISOString() : null,
-      ...busca,
-    });
+    return NextResponse.json(
+      {
+        fonte: ANVISA_FONTE,
+        fonteUrl: ANVISA_CSV_URL,
+        consultadoEm: new Date().toISOString(),
+        arquivoBaixadoEm: new Date(dados.baixadoEm).toISOString(),
+        arquivoAtualizadoEm: dados.arquivoAtualizadoEm,
+        arquivoDesatualizado: desatualizado,
+        ...busca,
+      },
+      { headers: { "Cache-Control": "private, max-age=3600" } }
+    );
   } catch {
     return NextResponse.json(
       {

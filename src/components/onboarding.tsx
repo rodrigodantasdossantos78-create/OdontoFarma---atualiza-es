@@ -46,9 +46,9 @@ const passos: PassoOnboarding[] = [
       "Cálculo farmacológico odontopediátrico com limites de dose e receitas personalizadas. Veja em 1 minuto como aproveitar tudo.",
     icone: Stethoscope,
     destaques: [
-      "Funciona direto no navegador, sem instalar nada.",
-      "Cálculos ficam salvos neste dispositivo.",
-      "Opcional: entre com sua conta para sincronizar na nuvem.",
+      "O login com a conta Google é obrigatório para usar o app.",
+      "Cálculos, receitas e progresso do Aprender ficam salvos na sua conta — você continua em outro aparelho.",
+      "Rascunho de cálculo/receita fica só neste aparelho até você concluir.",
     ],
   },
   {
@@ -80,7 +80,7 @@ const passos: PassoOnboarding[] = [
       "Releia o histórico de cálculos e consulte orientações de segurança antes de prescrever.",
     icone: ShieldCheck,
     destaques: [
-      "Cada cálculo salvo aparece no histórico e no painel.",
+      "Cada cálculo salvo na sua conta aparece no histórico e no painel, em qualquer aparelho.",
       "Confira o perfil antes de emitir: nome, CRO, UF e clínica.",
     ],
   },

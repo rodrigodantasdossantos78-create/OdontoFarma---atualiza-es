@@ -137,6 +137,18 @@ export interface ResultadoCalculo {
   /** Esquema dia a dia (azitromicina/profilaxia), quando aplicável. */
   esquema?: { rotulo: string; mg: number; ml: number }[];
   limiteAnestesico?: LimiteAnestesicoResultado;
+  /** Metadados do momento do cálculo (pesagem/segurança/catálogo). */
+  metaCalculo?: MetaCalculo;
+}
+
+/** Contexto salvo junto do cálculo: pesagem, segurança e versão do catálogo. */
+export interface MetaCalculo {
+  dataPesagem?: string;
+  alergias?: string;
+  condicoes?: string;
+  medicamentosEmUso?: string;
+  /** Data da conferência do catálogo usada neste cálculo (aaaa-mm-dd). */
+  catalogoConferidoEm?: string;
 }
 
 export interface CalculoSalvo {
@@ -150,4 +162,12 @@ export interface CalculoSalvo {
   dosesPorDia: number;
   duracaoDias: number;
   resultado: ResultadoCalculo;
+  /** Data da pesagem informada no cálculo (aaaa-mm-dd), quando salva. */
+  dataPesagem?: string;
+  /** Alergias informadas na etapa de Segurança, quando salvas. */
+  alergias?: string;
+  condicoes?: string;
+  medicamentosEmUso?: string;
+  /** Conferência do catálogo vigente no cálculo; base p/ "regra mudou?". */
+  catalogoConferidoEm?: string;
 }

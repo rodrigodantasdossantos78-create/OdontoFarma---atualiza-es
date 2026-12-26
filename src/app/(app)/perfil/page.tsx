@@ -6,8 +6,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  Download,
   History,
   Loader2,
+  LogOut,
   MapPin,
   Monitor,
   ShieldCheck,
@@ -15,6 +17,9 @@ import {
   Tablet,
   Trash2,
 } from "lucide-react";
+import { toast } from "sonner";
+import { montarExportacao, nomeArquivoExportacao } from "@/lib/fase-c";
+import { carregarProgresso } from "@/lib/trilha";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -65,6 +70,9 @@ function IconeAparelho({ tipo }: { tipo: string }) {
 function RegistroDeSessoes() {
   const [sessoes, setSessoes] = useState<SessaoAcesso[] | null>(null);
   const [erro, setErro] = useState(false);
+  // Registro indisponível (tabela ainda não criada) NÃO é "nenhuma sessão".
+  const [indisponivel, setIndisponivel] = useState(false);
+  const [novoAparelho, setNovoAparelho] = useState(false);
 
   useEffect(() => {
     let ativo = true;
@@ -72,6 +80,7 @@ function RegistroDeSessoes() {
       .then(async (res) => {
         const data = (await res.json().catch(() => ({}))) as {
           sessoes?: SessaoAcesso[];
+          indisponivel?: boolean;
         };
         if (!ativo) return;
         if (!res.ok) {
@@ -79,7 +88,18 @@ function RegistroDeSessoes() {
           setSessoes([]);
           return;
         }
-        setSessoes(Array.isArray(data.sessoes) ? data.sessoes : []);
+        setIndisponivel(Boolean(data.indisponivel));
+        const lista = Array.isArray(data.sessoes) ? data.sessoes : [];
+        setSessoes(lista);
+        const atual = lista.find((sessao) => sessao.atual);
+        const primeiro = atual?.primeiroAcessoEm
+          ? new Date(atual.primeiroAcessoEm).getTime()
+          : NaN;
+        setNovoAparelho(
+          lista.some((sessao) => !sessao.atual) &&
+            Number.isFinite(primeiro) &&
+            Date.now() - primeiro < 24 * 60 * 60 * 1000
+        );
       })
       .catch(() => {
         if (!ativo) return;
@@ -112,11 +132,24 @@ function RegistroDeSessoes() {
         <div className="mt-4 flex flex-1 rounded-xl border border-dashed border-border p-4">
           <p className="m-auto max-w-md text-center text-sm text-muted-foreground">
             {erro
-              ? "Não foi possível carregar o registro agora. Tente recarregar a página."
-              : "Nenhuma sessão registrada ainda — os próximos acessos aparecem aqui."}
+              ? "Não foi possível carregar o registro agora. Isso não quer dizer que não há sessões — tente recarregar a página."
+              : indisponivel
+                ? "O registro de sessões está indisponível no momento (recurso ainda não ativado no servidor). Isso não quer dizer que não houve acessos — só que eles não estão sendo listados aqui."
+                : "Nenhuma sessão registrada ainda — os próximos acessos aparecem aqui."}
           </p>
         </div>
       ) : (
+        <>
+          {novoAparelho && (
+            <p
+              role="alert"
+              className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+            >
+              <strong>Novo aparelho:</strong> este acesso começou há menos de 24 h e já
+              havia outro aparelho na conta. Se não foi você, troque a senha da sua conta
+              Google e saia das sessões desconhecidas.
+            </p>
+          )}
         <ul className="mt-4 min-h-0 flex-1 divide-y divide-border overflow-y-auto pr-1">
           {sessoes.map((sessao, indice) => (
             <li
@@ -153,6 +186,7 @@ function RegistroDeSessoes() {
             </li>
           ))}
         </ul>
+        </>
       )}
     </section>
   );
@@ -160,7 +194,42 @@ function RegistroDeSessoes() {
 
 export default function PerfilPage() {
   const router = useRouter();
-  const { user, loading } = useAuth();
+  const { user, loading, signOut } = useAuth();
+  const [exportando, setExportando] = useState(false);
+
+  async function exportarMeusDados() {
+    if (exportando) return;
+    setExportando(true);
+    try {
+      const res = await fetch("/api/data/exportar", { cache: "no-store" });
+      const data = (await res.json().catch(() => ({}))) as {
+        dados?: Record<string, unknown>;
+        error?: string;
+      };
+      if (!res.ok || !data.dados) {
+        toast.error(data.error ?? "Não foi possível exportar seus dados agora.");
+        return;
+      }
+      const pacote = montarExportacao({
+        ...data.dados,
+        aprenderNesteAparelho: carregarProgresso(),
+      });
+      const blob = new Blob([JSON.stringify(pacote, null, 2)], {
+        type: "application/json;charset=utf-8",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = nomeArquivoExportacao();
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success("Seus dados foram exportados em JSON.");
+    } catch {
+      toast.error("Não foi possível exportar seus dados agora.");
+    } finally {
+      setExportando(false);
+    }
+  }
   const [modalAberto, setModalAberto] = useState(false);
   const [nomeDigitado, setNomeDigitado] = useState("");
   const [fraseDigitada, setFraseDigitada] = useState("");
@@ -221,7 +290,7 @@ export default function PerfilPage() {
         Sua conta Google e os dados que o OdontoFarma guarda para você.
       </p>
 
-      <div className="mt-6 grid flex-1 gap-4 sm:gap-5 lg:min-h-0 lg:grid-cols-2 lg:grid-rows-[auto_minmax(12rem,1fr)_auto]">
+      <div className="mt-6 grid flex-1 gap-4 sm:gap-5 lg:min-h-0 lg:grid-cols-2 lg:grid-rows-[auto_auto_minmax(12rem,1fr)_auto]">
       <section className="surface p-5 sm:p-6 lg:p-8">
         <div className="flex items-center gap-4">
           {user.picture ? (
@@ -255,11 +324,32 @@ export default function PerfilPage() {
           registrado na sua conta.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button variant="outline" nativeButton={false} render={<Link href="/privacidade" />}>
+          <Button variant="outline" className="min-h-11" nativeButton={false} render={<Link href="/privacidade" />}>
             Política de Privacidade
           </Button>
-          <Button variant="outline" nativeButton={false} render={<Link href="/termos" />}>
+          <Button variant="outline" className="min-h-11" nativeButton={false} render={<Link href="/termos" />}>
             Termos de Uso
+          </Button>
+        </div>
+      </section>
+
+      <section className="surface p-5 sm:p-6 lg:col-span-2 lg:p-8">
+        <h2 className="flex items-center gap-2 text-base font-semibold">
+          <Download className="size-4 text-primary" /> Meus dados e sair da conta
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+          Exporte uma cópia em JSON de tudo que o OdontoFarma guarda da sua conta
+          (perfil, cálculos, catálogo salvo, progresso do Aprender, aceites e sessões).
+          O arquivo contém dados dos cálculos salvos — guarde em local seguro.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button type="button" variant="outline" className="min-h-11" onClick={exportarMeusDados} disabled={exportando}>
+            <Download data-icon="inline-start" />
+            {exportando ? "Exportando…" : "Exportar meus dados (JSON)"}
+          </Button>
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => signOut()}>
+            <LogOut data-icon="inline-start" />
+            Sair da conta
           </Button>
         </div>
       </section>

@@ -580,11 +580,23 @@ export function sortearFrase(frases: string[], ultima?: string | null): string {
   return lista[Math.floor(Math.random() * lista.length)];
 }
 
+/** Exercício errado guardado para "Revisar meus erros" (some ao acertar). */
+export interface ErroExercicio {
+  etapaId: string;
+  etapaTitulo: string;
+  pergunta: string;
+  respostaCerta: string;
+  explicacao: string;
+  em: string;
+}
+
 export interface ProgressoTrilha {
   xp: number;
   concluidas: Record<string, { acertos: number; total: number; xp: number; em: string }>;
   ultimaFrase: string | null;
   ultimaFraseSair: string | null;
+  /** Erros por id do exercício, para revisão (ausente em progresso antigo). */
+  erros?: Record<string, ErroExercicio>;
 }
 
 export const PROGRESSO_VAZIO: ProgressoTrilha = {
@@ -592,6 +604,7 @@ export const PROGRESSO_VAZIO: ProgressoTrilha = {
   concluidas: {},
   ultimaFrase: null,
   ultimaFraseSair: null,
+  erros: {},
 };
 
 // v2: currículo novo (explicações + exercícios, sem streak). Progresso da
@@ -626,12 +639,36 @@ export function normalizarProgresso(bruto: unknown): ProgressoTrilha {
     }
   }
   const xpEtapas = Object.values(concluidas).reduce((soma, r) => soma + r.xp, 0);
+  const exerciciosValidos = new Map<string, { etapa: Etapa; exercicio: Exercicio }>();
+  for (const etapa of ETAPAS) {
+    for (const exercicio of etapa.exercicios ?? []) {
+      exerciciosValidos.set(exercicio.id, { etapa, exercicio });
+    }
+  }
+  const erros: Record<string, ErroExercicio> = {};
+  if (parsed.erros && typeof parsed.erros === "object") {
+    for (const [id, registro] of Object.entries(parsed.erros)) {
+      const conhecido = exerciciosValidos.get(id);
+      if (!conhecido || !registro || typeof registro !== "object") continue;
+      const r = registro as Partial<ErroExercicio>;
+      erros[id] = {
+        etapaId: conhecido.etapa.id,
+        etapaTitulo: conhecido.etapa.titulo,
+        pergunta: conhecido.exercicio.pergunta,
+        respostaCerta:
+          typeof r.respostaCerta === "string" ? r.respostaCerta.slice(0, 300) : "",
+        explicacao: conhecido.exercicio.explicacao,
+        em: typeof r.em === "string" ? r.em.slice(0, 32) : "",
+      };
+    }
+  }
   return {
     // XP nunca é menor que a soma das etapas nem inventa XP sem etapa.
     xp: xpEtapas > 0 ? xpEtapas : numeroSeguro(parsed.xp, 100000),
     concluidas,
     ultimaFrase: typeof parsed.ultimaFrase === "string" ? parsed.ultimaFrase : null,
     ultimaFraseSair: typeof parsed.ultimaFraseSair === "string" ? parsed.ultimaFraseSair : null,
+    erros,
   };
 }
 
@@ -652,16 +689,98 @@ export function mesclarProgressos(a: ProgressoTrilha, b: ProgressoTrilha): Progr
         }
       : registro;
   }
+  const erros: Record<string, ErroExercicio> = { ...a.erros };
+  for (const [id, registro] of Object.entries(b.erros ?? {})) {
+    if (!erros[id] || registro.em > erros[id].em) erros[id] = registro;
+  }
   return normalizarProgresso({
     xp: Math.max(a.xp, b.xp),
     concluidas,
     ultimaFrase: a.ultimaFrase ?? b.ultimaFrase,
     ultimaFraseSair: a.ultimaFraseSair ?? b.ultimaFraseSair,
+    erros,
   });
 }
 
 export function progressoTemConteudo(p: ProgressoTrilha): boolean {
-  return p.xp > 0 || Object.keys(p.concluidas).length > 0;
+  return (
+    p.xp > 0 ||
+    Object.keys(p.concluidas).length > 0 ||
+    Object.keys(p.erros ?? {}).length > 0
+  );
+}
+
+/** Resposta certa legível de um exercício (para revisar erros). */
+export function respostaCertaDoExercicio(exercicio: Exercicio): string {
+  if (exercicio.tipo === "completar") {
+    return `${exercicio.respostaNumero ?? ""}${exercicio.unidade ? ` ${exercicio.unidade}` : ""}`.trim();
+  }
+  return exercicio.opcoes?.[exercicio.respostaIndice ?? -1] ?? "";
+}
+
+/**
+ * Registra/remove erro no progresso: errou, guarda para revisão;
+ * acertou depois, sai da lista. Retorna progresso novo (imutável).
+ */
+export function registrarResultadoExercicio(
+  progresso: ProgressoTrilha,
+  etapa: Etapa,
+  exercicio: Exercicio,
+  certo: boolean,
+  hoje: string = new Date().toLocaleDateString("en-CA")
+): ProgressoTrilha {
+  const erros = { ...(progresso.erros ?? {}) };
+  if (certo) {
+    if (!(exercicio.id in erros)) return progresso;
+    delete erros[exercicio.id];
+  } else {
+    erros[exercicio.id] = {
+      etapaId: etapa.id,
+      etapaTitulo: etapa.titulo,
+      pergunta: exercicio.pergunta,
+      respostaCerta: respostaCertaDoExercicio(exercicio),
+      explicacao: exercicio.explicacao,
+      em: hoje,
+    };
+  }
+  return { ...progresso, erros };
+}
+
+/** Próxima etapa da trilha depois desta (null = fim da trilha). */
+export function proximaEtapa(etapaId: string): Etapa | null {
+  const indice = ETAPAS.findIndex((e) => e.id === etapaId);
+  return indice >= 0 ? (ETAPAS[indice + 1] ?? null) : null;
+}
+
+/**
+ * Por que a etapa está bloqueada: nomeia a etapa anterior que falta
+ * concluir. Null quando liberada.
+ */
+export function motivoEtapaBloqueada(
+  progresso: ProgressoTrilha,
+  indice: number
+): string | null {
+  if (etapaLiberada(progresso, indice)) return null;
+  const anterior = ETAPAS[indice - 1];
+  return anterior
+    ? `Conclua “${anterior.titulo}” para liberar esta etapa.`
+    : "Conclua a etapa anterior para liberar esta.";
+}
+
+/** Links práticos da lição para Calculadora/Catálogo, pelo tema da etapa. */
+export function linksDaEtapa(etapa: Etapa): { href: string; rotulo: string }[] {
+  const texto = `${etapa.id} ${etapa.titulo} ${etapa.descricao}`.toLowerCase();
+  const links: { href: string; rotulo: string }[] = [
+    { href: "/calculadora", rotulo: "Praticar na Calculadora" },
+  ];
+  if (/anestes|tubete|vasoconstritor/.test(texto)) {
+    links.push({ href: "/catalogo", rotulo: "Ver anestésicos no Catálogo" });
+  } else if (/alerg|seguran|checklist|confer/.test(texto)) {
+    links.push({ href: "/catalogo", rotulo: "Conferir no Catálogo" });
+  } else {
+    links.push({ href: "/catalogo", rotulo: "Ver medicamentos no Catálogo" });
+  }
+  return links;
 }
 
 export function carregarProgresso(): ProgressoTrilha {

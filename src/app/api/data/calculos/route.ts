@@ -17,6 +17,7 @@ interface CalculoRow {
 }
 
 function mapCalculo(row: CalculoRow): CalculoSalvo {
+  const meta = row.resultado?.metaCalculo;
   return {
     id: String(row.id),
     // ISO cru (UTC): quem formata é o aparelho de quem lê, no fuso dele e
@@ -33,6 +34,11 @@ function mapCalculo(row: CalculoRow): CalculoSalvo {
     dosesPorDia: Number(row.doses_por_dia ?? 0),
     duracaoDias: Number(row.duracao_dias ?? 0),
     resultado: row.resultado as ResultadoCalculo,
+    dataPesagem: meta?.dataPesagem,
+    alergias: meta?.alergias,
+    condicoes: meta?.condicoes,
+    medicamentosEmUso: meta?.medicamentosEmUso,
+    catalogoConferidoEm: meta?.catalogoConferidoEm,
   };
 }
 
@@ -83,7 +89,18 @@ export async function POST(req: NextRequest) {
       dose_mg_kg: Number(body.doseMgKg) || 0,
       doses_por_dia: Number(body.dosesPorDia) || 0,
       duracao_dias: Number(body.duracaoDias) || 0,
-      resultado: body.resultado,
+      // Metadados (pesagem/alergias/catálogo) vão dentro do JSON do
+      // resultado: nenhuma coluna nova, nenhuma migration manual.
+      resultado: {
+        ...body.resultado,
+        metaCalculo: {
+          dataPesagem: body.dataPesagem,
+          alergias: body.alergias,
+          condicoes: body.condicoes,
+          medicamentosEmUso: body.medicamentosEmUso,
+          catalogoConferidoEm: body.catalogoConferidoEm,
+        },
+      },
       created_at: new Date().toISOString(),
     },
     { onConflict: "user_id,id" }

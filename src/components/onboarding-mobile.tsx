@@ -463,7 +463,7 @@ export function OnboardingMobile() {
               <div>
                 <div style={{ fontSize: 16, fontWeight: 700, color: "#FBBF24" }}>Aviso de segurança</div>
                 <div className="mt-1" style={{ fontSize: 15, lineHeight: 1.45, fontWeight: 500, color: "#FBBF24" }}>
-                  Dados farmacológicos são de referência educacional. Valide com fontes oficiais antes de prescrever e não utilize doses não validadas em prescrições reais.
+                  Dados farmacológicos são de referência educacional. Valide com fontes oficiais antes de prescrever e não utilize doses não validadas em prescrições reais. O login com a conta Google é obrigatório: cálculos, receitas e progresso ficam salvos na sua conta, não só neste aparelho.
                 </div>
               </div>
             </div>

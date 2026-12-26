@@ -1,13 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { medicamentos, categorias, catalogoConferidoEm } from "@/lib/medicamentos";
 import { fmtNumero } from "@/lib/calculos";
+import {
+  avisoTermoForaDoCatalogo,
+  correspondeBuscaCatalogo,
+  fonteDesatualizada,
+  selosRisco,
+  textoDoseCatalogo,
+  textoFrequenciaCatalogo,
+} from "@/lib/fase-c";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Pill, Search, ShieldCheck, BookOpen, ExternalLink, Landmark, TriangleAlert } from "lucide-react";
+import { Pill, Search, ShieldCheck, BookOpen, ExternalLink, Landmark, TriangleAlert, Calculator } from "lucide-react";
 import type { ProdutoAnvisa } from "@/lib/anvisa";
 import { toast } from "sonner";
 import { loadCatalogo, saveCatalogo, subscribeStorage } from "@/lib/storage";
@@ -40,9 +49,23 @@ export default function CatalogoPage() {
     proximoOffset: number | null;
     termoBuscado: string;
     somenteRelevantes: boolean;
+    arquivoAtualizadoEm?: string | null;
+    arquivoDesatualizado?: boolean;
   } | null>(null);
+  // Erro da ANVISA não apaga o resultado anterior: aviso separado.
+  const [erroAnvisa, setErroAnvisa] = useState<string | null>(null);
 
   useEffect(() => {
+    try {
+      window.localStorage.setItem("odontofarma:visitou-catalogo", "1");
+    } catch {
+      // sem armazenamento: checklist do Dashboard só não marca o passo
+    }
+    // Pré-aquece o cache do arquivo da ANVISA enquanto a pessoa lê a
+    // tela: a primeira busca não espera o download inteiro (~30 s).
+    fetch("/api/anvisa?preaquecer=1", { cache: "no-store", keepalive: true }).catch(
+      () => {}
+    );
     let cancelado = false;
     const recarregar = () => {
       loadCatalogo()
@@ -85,9 +108,13 @@ export default function CatalogoPage() {
       );
       const dados = await resp.json().catch(() => null);
       if (!resp.ok) {
-        toast.error(dados?.error ?? "Não foi possível consultar a ANVISA agora.");
+        // Preserva o resultado anterior na tela; só avisa do erro.
+        setErroAnvisa(
+          dados?.error ?? "Não foi possível consultar a ANVISA agora."
+        );
         return;
       }
+      setErroAnvisa(null);
       setResultadoAnvisa((anterior) => {
         if (!mostrarMais || !anterior) {
           return {
@@ -113,7 +140,7 @@ export default function CatalogoPage() {
         };
       });
     } catch {
-      toast.error("Não foi possível consultar a ANVISA agora.");
+      setErroAnvisa("Não foi possível consultar a ANVISA agora.");
     } finally {
       setBuscandoAnvisa(false);
       setBuscandoMaisAnvisa(false);
@@ -130,18 +157,20 @@ export default function CatalogoPage() {
     });
   }
 
-  const filtrados = useMemo(() => {
-    const termo = busca.trim().toLowerCase();
-    return medicamentos.filter((m) => {
-      const okCategoria = categoria === "Todas" || m.categoria === categoria;
-      const okBusca =
-        !termo ||
-        m.nome.toLowerCase().includes(termo) ||
-        m.principioAtivo.toLowerCase().includes(termo) ||
-        m.indicacao.toLowerCase().includes(termo);
-      return okCategoria && okBusca;
-    });
-  }, [busca, categoria]);
+  const filtrados = useMemo(
+    () =>
+      medicamentos.filter(
+        (m) =>
+          (categoria === "Todas" || m.categoria === categoria) &&
+          correspondeBuscaCatalogo(m, busca)
+      ),
+    [busca, categoria]
+  );
+  const avisoForaDoCatalogo = avisoTermoForaDoCatalogo(busca);
+  // "Hoje" só no cliente (prerender não pode congelar a data).
+  const [hoje, setHoje] = useState<Date | null>(null);
+  useEffect(() => setHoje(new Date()), []);
+  const catalogoVelho = hoje ? fonteDesatualizada(catalogoConferidoEm, hoje) : null;
 
   return (
     <div className="flex min-h-full flex-col gap-6">
@@ -154,6 +183,12 @@ export default function CatalogoPage() {
           <p className="mt-1 text-xs text-muted-foreground">
             Catálogo conferido contra as fontes em {new Date(`${catalogoConferidoEm}T12:00:00`).toLocaleDateString("pt-BR")}. O link de cada item abre a busca do Bulário Eletrônico da ANVISA.
           </p>
+          {catalogoVelho && (
+            <p role="alert" className="mt-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+              A conferência do catálogo passou de {catalogoVelho} meses — reconfira dose e
+              idade mínima na bula atual antes de prescrever.
+            </p>
+          )}
         </div>
         <Badge variant="secondary" className="w-fit">
           {filtrados.length} {filtrados.length === 1 ? "medicamento encontrado" : "medicamentos encontrados"}
@@ -167,14 +202,15 @@ export default function CatalogoPage() {
             <Input
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-              placeholder="Buscar por nome, princípio ativo ou indicação"
+              placeholder="Buscar por nome, princípio, marca ou sinônimo (ex.: Novalgina, metamizol)"
               className="w-full pl-9"
+              aria-label="Buscar no catálogo"
             />
           </div>
           <div className="flex min-w-0 flex-wrap gap-2 xl:flex-1">
             <Button
               type="button"
-              size="sm"
+              className="min-h-11"
               variant={categoria === "Todas" ? "default" : "outline"}
               onClick={() => setCategoria("Todas")}
             >
@@ -184,7 +220,7 @@ export default function CatalogoPage() {
               <Button
                 key={cat}
                 type="button"
-                size="sm"
+                className="min-h-11"
                 variant={categoria === cat ? "default" : "outline"}
                 onClick={() => setCategoria(cat)}
               >
@@ -234,7 +270,7 @@ export default function CatalogoPage() {
                   >
                     Bula <ExternalLink className="size-3" />
                   </a>
-                  <Button size="sm" variant="outline" onClick={() => removerSalvo(s.id)}>
+                  <Button variant="outline" className="min-h-11" onClick={() => removerSalvo(s.id)}>
                     Remover
                   </Button>
                 </div>
@@ -273,9 +309,10 @@ export default function CatalogoPage() {
                 onKeyDown={(e) => e.key === "Enter" && buscarAnvisa()}
                 placeholder="Buscar produto ou princípio ativo registrado (ex.: nistatina)"
                 className="w-full pl-9"
+                aria-label="Buscar na ANVISA"
               />
             </div>
-            <label className="flex shrink-0 cursor-pointer items-center gap-2 text-sm">
+            <label className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 text-sm">
               <input
                 type="checkbox"
                 checked={soRelevantes}
@@ -284,10 +321,21 @@ export default function CatalogoPage() {
               />
               Só relevantes para odontopediatria
             </label>
-            <Button type="button" onClick={() => buscarAnvisa()} disabled={buscandoAnvisa || buscandoMaisAnvisa} className="shrink-0">
+            <Button type="button" onClick={() => buscarAnvisa()} disabled={buscandoAnvisa || buscandoMaisAnvisa} className="min-h-11 shrink-0">
               {buscandoAnvisa ? "Consultando ANVISA…" : "Buscar na ANVISA"}
             </Button>
           </div>
+          {erroAnvisa && (
+            <p
+              role="alert"
+              className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
+            >
+              {erroAnvisa}
+              {resultadoAnvisa
+                ? " O resultado anterior continua abaixo, sem alteração."
+                : ""}
+            </p>
+          )}
           {resultadoAnvisa && (
             <div className="flex flex-col gap-2">
               <p className="text-xs text-muted-foreground">
@@ -297,8 +345,15 @@ export default function CatalogoPage() {
                 {resultadoAnvisa.total} registro(s) ativo(s) encontrado(s) — mostrando{" "}
                 {resultadoAnvisa.resultados.length} de {resultadoAnvisa.total}, do mais
                 relevante para odontopediatria para o menos relevante. Fonte: ANVISA, dados
-                abertos de medicamentos registrados (arquivo mensal), consultado em{" "}
+                abertos de medicamentos registrados (arquivo mensal
+                {resultadoAnvisa.arquivoAtualizadoEm
+                  ? ` atualizado em ${new Date(resultadoAnvisa.arquivoAtualizadoEm).toLocaleDateString("pt-BR")}`
+                  : ""}
+                ), consultado em{" "}
                 {new Date(resultadoAnvisa.consultadoEm).toLocaleString("pt-BR")}.
+                {resultadoAnvisa.arquivoDesatualizado
+                  ? " A ANVISA não respondeu na renovação: mostrando a última cópia baixada."
+                  : ""}
               </p>
               {resultadoAnvisa.resultados.length === 0 ? (
                 <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
@@ -386,7 +441,7 @@ export default function CatalogoPage() {
                       variant="outline"
                       onClick={() => buscarAnvisa(true)}
                       disabled={buscandoAnvisa || buscandoMaisAnvisa}
-                      className="mx-auto mt-2 w-fit"
+                      className="mx-auto mt-2 min-h-11 w-fit"
                     >
                       {buscandoMaisAnvisa
                         ? "Consultando ANVISA…"
@@ -428,24 +483,38 @@ export default function CatalogoPage() {
                       </Badge>
                     )}
                     <Badge variant="outline">{m.categoria}</Badge>
+                    {selosRisco(m).map((selo) => (
+                      <Badge
+                        key={selo.texto}
+                        variant="outline"
+                        className={
+                          selo.nivel === "orientacao"
+                            ? "gap-1 border-sky-400 text-sky-700 dark:text-sky-300"
+                            : "gap-1 border-amber-400 text-amber-700 dark:text-amber-300"
+                        }
+                      >
+                        <TriangleAlert className="size-3" />
+                        {selo.texto}
+                      </Badge>
+                    ))}
+                    {hoje && fonteDesatualizada(m.fonte.conferidoEm, hoje) && (
+                      <Badge variant="outline" className="gap-1 border-amber-400 text-amber-700 dark:text-amber-300">
+                        <TriangleAlert className="size-3" />
+                        Fonte conferida há mais de {hoje ? fonteDesatualizada(m.fonte.conferidoEm, hoje) : ""} meses
+                      </Badge>
+                    )}
                   </div>
                 </div>
               </CardHeader>
               <CardContent className="flex flex-1 flex-col gap-3 text-sm">
                 <InfoRow label="Princípio ativo" value={m.principioAtivo} />
                 <InfoRow label="Indicação" value={m.indicacao} />
-                {m.topico ? (
-                  <InfoRow label="Uso" value="Orientação de uso — sem cálculo mg/kg" />
-                ) : (
-                  <>
-                    <InfoRow
-                      label="Dose"
-                      value={`${fmtNumero(m.doseMgKgPorDose.min)}-${fmtNumero(m.doseMgKgPorDose.max)} mg/kg/dose · máx. ${fmtNumero(m.doseMaxMgKgPorDia)} mg/kg/dia${
-                        m.doseMaxMgPorDia ? ` · máx. absoluto ${fmtNumero(m.doseMaxMgPorDia)} mg` : ""
-                      }${m.doseMaxMgPorDose ? ` · máx. ${fmtNumero(m.doseMaxMgPorDose)} mg/dose` : ""}`}
-                    />
-                    <InfoRow label="Frequência" value={`${m.frequenciaPorDia.min}-${m.frequenciaPorDia.max} doses/dia`} />
-                  </>
+                <InfoRow
+                  label={m.topico ? "Uso" : m.categoria === "Anestésicos locais" ? "Teto" : "Dose"}
+                  value={textoDoseCatalogo(m)}
+                />
+                {textoFrequenciaCatalogo(m) && (
+                  <InfoRow label="Frequência" value={textoFrequenciaCatalogo(m)!} />
                 )}
                 {(m.idadeMinimaMeses !== undefined || m.pesoMinimoKg !== undefined) && (
                   <InfoRow
@@ -476,16 +545,28 @@ export default function CatalogoPage() {
                   <br />
                   Fonte: {m.fonte.descricao} · conferido em {new Date(`${m.fonte.conferidoEm}T12:00:00`).toLocaleDateString("pt-BR")}.
                 </p>
-                {m.bulaUrl && (
-                  <a
-                    href={m.bulaUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    render={
+                      <Link href={`/calculadora?medicamento=${encodeURIComponent(m.id)}`} />
+                    }
+                    nativeButton={false}
+                    className="min-h-11"
                   >
-                    Buscar bula no Bulário ANVISA <ExternalLink className="size-3" />
-                  </a>
-                )}
+                    <Calculator data-icon="inline-start" />
+                    {m.topico ? "Ver orientação na Calculadora" : "Calcular"}
+                  </Button>
+                  {m.bulaUrl && (
+                    <a
+                      href={m.bulaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center gap-1 px-2 text-xs font-medium text-primary hover:underline"
+                    >
+                      Buscar bula no Bulário ANVISA <ExternalLink className="size-3" />
+                    </a>
+                  )}
+                </div>
               </CardContent>
             </Card>
           ))}

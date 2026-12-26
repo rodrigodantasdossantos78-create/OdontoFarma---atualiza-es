@@ -43,7 +43,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="pt-BR"
       className={cn("h-full", "dark", "antialiased", inter.variable)}
+      suppressHydrationWarning
     >
+      <head>
+        {/* Tema salvo aplicado antes da primeira pintura: sem flash
+            escuro->claro (ou o contrário) ao abrir/recarregar. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var t=localStorage.getItem('odontofarma:theme');if(t==='light'){document.documentElement.classList.remove('dark')}else{document.documentElement.classList.add('dark')}}catch(e){}",
+          }}
+        />
+      </head>
       <body className="min-h-full flex flex-col font-sans">
         <AuthProvider>{children}</AuthProvider>
         <PwaRegister />

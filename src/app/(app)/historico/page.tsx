@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,26 +20,57 @@ import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { loadCalculos, subscribeStorage, removeCalculo } from "@/lib/storage";
 import type { CalculoSalvo } from "@/lib/types";
-import { medicamentos } from "@/lib/medicamentos";
+import { medicamentos, categorias } from "@/lib/medicamentos";
 import { descreverLimiteVasoconstrictor, fmtNumero } from "@/lib/calculos";
-import { Trash2, Eye, History as HistoryIcon, Search, AlertTriangle, RotateCcw } from "lucide-react";
-import { diaLocalISO, formatarDataHoraLocal } from "@/lib/datas";
+import {
+  calculoTemAlerta,
+  csvHistorico,
+  filtrarHistorico,
+  paginar,
+  textoCalculoCopiavel,
+  type PeriodoHistorico,
+} from "@/lib/fase-c";
+import {
+  Trash2,
+  Eye,
+  History as HistoryIcon,
+  Search,
+  AlertTriangle,
+  RotateCcw,
+  Copy,
+  Download,
+  Repeat,
+} from "lucide-react";
+import { formatarDataHoraLocal } from "@/lib/datas";
+
+const POR_PAGINA = 20;
+const PERIODOS: { id: PeriodoHistorico; rotulo: string }[] = [
+  { id: "todos", rotulo: "Todos" },
+  { id: "hoje", rotulo: "Hoje" },
+  { id: "7d", rotulo: "7 dias" },
+  { id: "30d", rotulo: "30 dias" },
+  { id: "90d", rotulo: "90 dias" },
+];
 
 export default function HistoricoPage() {
+  const router = useRouter();
   const [busca, setBusca] = useState("");
   const [data, setData] = useState("");
+  const [periodo, setPeriodo] = useState<PeriodoHistorico>("todos");
+  const [categoria, setCategoria] = useState("Todas");
+  const [soAlerta, setSoAlerta] = useState(false);
+  const [pagina, setPagina] = useState(1);
 
   const [calculos, setCalculos] = useState<CalculoSalvo[]>([]);
-  // Só o primeiro carregamento mostra skeleton; recargas seguintes
-  // (subscribeStorage, ex.: após excluir) atualizam sem piscar a tela.
   const [carregando, setCarregando] = useState(true);
-  // Erro de carregamento não é histórico vazio: estado separado, com
-  // botão para tentar de novo sem recarregar a página.
   const [erro, setErro] = useState(false);
   const [tentando, setTentando] = useState(false);
-  // Exclusão só acontece após confirmação no diálogo.
   const [paraExcluir, setParaExcluir] = useState<CalculoSalvo | null>(null);
   const [excluindo, setExcluindo] = useState(false);
+  // Repetir cálculo: modal pede o peso de hoje — nunca reusa o peso velho
+  // em silêncio.
+  const [paraRepetir, setParaRepetir] = useState<CalculoSalvo | null>(null);
+  const [pesoHoje, setPesoHoje] = useState("");
 
   const [tentativa, setTentativa] = useState(0);
 
@@ -63,18 +96,23 @@ export default function HistoricoPage() {
     setTentativa((t) => t + 1);
   };
 
-  const filtrados = useMemo(() => {
-    const termo = busca.trim().toLowerCase();
-    return calculos.filter((c) => {
-      const nomeMed = medicamentos.find((m) => m.id === c.medicamentoId)?.nome ?? c.medicamentoId;
-      const okBusca =
-        !termo ||
-        c.crianca.nome.toLowerCase().includes(termo) ||
-        nomeMed.toLowerCase().includes(termo);
-      const okData = !data || diaLocalISO(c.criadoEm) === data;
-      return okBusca && okData;
-    });
-  }, [calculos, busca, data]);
+  const filtrados = useMemo(
+    () =>
+      filtrarHistorico(
+        calculos,
+        { busca, periodo, categoria, somenteComAlerta: soAlerta, dia: data },
+        medicamentos
+      ),
+    [calculos, busca, periodo, categoria, soAlerta, data]
+  );
+  const { itens: daPagina, totalPaginas, pagina: paginaAtual } = paginar(
+    filtrados,
+    pagina,
+    POR_PAGINA
+  );
+
+  const nomeMed = (c: CalculoSalvo) =>
+    medicamentos.find((m) => m.id === c.medicamentoId)?.nome ?? c.medicamentoId;
 
   async function confirmarExclusao() {
     if (!paraExcluir || excluindo) return;
@@ -90,9 +128,55 @@ export default function HistoricoPage() {
     }
   }
 
-  const nomeMedExcluir = paraExcluir
-    ? medicamentos.find((m) => m.id === paraExcluir.medicamentoId)?.nome ?? paraExcluir.medicamentoId
-    : "";
+  async function copiarCalculo(c: CalculoSalvo) {
+    try {
+      await navigator.clipboard.writeText(textoCalculoCopiavel(c, nomeMed(c)));
+      toast.success("Cálculo copiado.");
+    } catch {
+      toast.error("Não foi possível copiar. Tente de novo.");
+    }
+  }
+
+  function exportarCsv() {
+    const csv = csvHistorico(filtrados, nomeMed);
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "odontofarma-historico.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(`${filtrados.length} cálculo(s) exportado(s) em CSV.`);
+  }
+
+  function confirmarRepetir() {
+    if (!paraRepetir) return;
+    const peso = Number(pesoHoje.replace(",", "."));
+    if (!(peso > 0)) {
+      toast.error("Informe o peso de hoje para repetir o cálculo.");
+      return;
+    }
+    const params = new URLSearchParams({
+      repetir: paraRepetir.medicamentoId,
+      apresentacao: paraRepetir.apresentacaoId,
+      nome: paraRepetir.crianca.nome,
+      idadeMeses: String(paraRepetir.crianca.idadeMeses),
+      pesoKg: String(peso),
+      doseMgKg: String(paraRepetir.doseMgKg),
+      dosesPorDia: String(paraRepetir.dosesPorDia),
+      duracaoDias: String(paraRepetir.duracaoDias),
+    });
+    setParaRepetir(null);
+    setPesoHoje("");
+    router.push(`/calculadora?${params.toString()}`);
+  }
+
+  const chip = (ativo: boolean) =>
+    `min-h-11 rounded-full border-2 px-3.5 py-2 text-sm font-semibold transition-all ${
+      ativo
+        ? "border-primary bg-primary text-primary-foreground"
+        : "border-border bg-card hover:border-primary/50"
+    }`;
 
   return (
     <div className="flex min-h-full flex-col gap-6">
@@ -101,25 +185,81 @@ export default function HistoricoPage() {
           <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Histórico</h2>
           <p className="mt-1 text-sm text-muted-foreground">Consulte cálculos anteriores salvos na sua conta.</p>
         </div>
-        {carregando ? (
-          <Skeleton className="h-5 w-24 rounded-full" aria-label="Carregando registros" />
-        ) : (
-          <Badge variant="secondary">{erro ? "—" : filtrados.length} registros</Badge>
-        )}
+        <div className="flex items-center gap-2">
+          {carregando ? (
+            <Skeleton className="h-5 w-24 rounded-full" aria-label="Carregando registros" />
+          ) : (
+            <Badge variant="secondary">{erro ? "—" : filtrados.length} registros</Badge>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            onClick={exportarCsv}
+            disabled={carregando || erro || filtrados.length === 0}
+          >
+            <Download data-icon="inline-start" />
+            Exportar CSV
+          </Button>
+        </div>
       </div>
 
       <Card className="surface-hover">
-        <CardContent className="flex flex-col gap-3 p-4 md:flex-row md:items-center">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <CardContent className="flex flex-col gap-3 p-4">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Pesquisar por paciente ou medicamento (sem acento também acha)"
+                value={busca}
+                onChange={(e) => { setBusca(e.target.value); setPagina(1); }}
+                className="pl-9"
+                aria-label="Pesquisar no histórico"
+              />
+            </div>
             <Input
-              placeholder="Pesquisar por paciente ou medicamento"
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              className="pl-9"
+              type="date"
+              value={data}
+              onChange={(e) => { setData(e.target.value); setPagina(1); }}
+              className="md:w-48"
+              aria-label="Filtrar por dia"
             />
           </div>
-          <Input type="date" value={data} onChange={(e) => setData(e.target.value)} className="md:w-48" />
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar por período">
+            {PERIODOS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                aria-pressed={periodo === p.id}
+                onClick={() => { setPeriodo(p.id); setPagina(1); }}
+                className={chip(periodo === p.id)}
+              >
+                {p.rotulo}
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-pressed={soAlerta}
+              onClick={() => { setSoAlerta((v) => !v); setPagina(1); }}
+              className={chip(soAlerta)}
+            >
+              <AlertTriangle className="mr-1 inline size-4" />
+              Só com alerta
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar por categoria">
+            {["Todas", ...categorias].map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                aria-pressed={categoria === cat}
+                onClick={() => { setCategoria(cat); setPagina(1); }}
+                className={chip(categoria === cat)}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
         </CardContent>
       </Card>
 
@@ -157,7 +297,7 @@ export default function HistoricoPage() {
                 Isso não quer dizer que o histórico está vazio — a busca falhou. Confira a
                 conexão e tente de novo.
               </p>
-              <Button type="button" variant="outline" className="mt-4" onClick={tentarDeNovo} disabled={tentando}>
+              <Button type="button" variant="outline" className="mt-4 min-h-11" onClick={tentarDeNovo} disabled={tentando}>
                 <RotateCcw data-icon="inline-start" />
                 {tentando ? "Tentando…" : "Tentar de novo"}
               </Button>
@@ -166,26 +306,56 @@ export default function HistoricoPage() {
             <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-border p-10 text-center">
               <HistoryIcon className="mb-3 size-9 text-muted-foreground" />
               <p className="font-semibold">Nenhum cálculo encontrado</p>
-              <p className="mt-1 text-sm text-muted-foreground">Realize cálculos na calculadora para preencher o histórico.</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {calculos.length === 0
+                  ? "Realize cálculos na calculadora para preencher o histórico."
+                  : "Nenhum cálculo passa nos filtros atuais — ajuste período, categoria ou busca."}
+              </p>
             </div>
           ) : (
-            <ul className="flex flex-col gap-3">
-              {filtrados.map((h) => {
-                const nomeMed = medicamentos.find((m) => m.id === h.medicamentoId)?.nome ?? h.medicamentoId;
-                return (
+            <>
+              <ul className="flex flex-col gap-3">
+                {daPagina.map((h) => (
                   <li
                     key={h.id}
                     className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="min-w-0">
-                      <p className="truncate font-semibold">{h.crianca.nome || "Paciente"}</p>
+                      <p className="flex flex-wrap items-center gap-2 font-semibold">
+                        <span className="truncate">{h.crianca.nome || "Paciente"}</span>
+                        {calculoTemAlerta(h) && (
+                          <Badge variant="outline" className="gap-1 border-amber-400 text-amber-700 dark:text-amber-300">
+                            <AlertTriangle className="size-3" /> Com alerta
+                          </Badge>
+                        )}
+                      </p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {nomeMed} · {fmtNumero(h.resultado.mgPorDose)} mg/dose{h.resultado.comprimidosPorDose ? ` · ${fmtNumero(h.resultado.comprimidosPorDose)} comp/dose` : ` · ${fmtNumero(h.resultado.mlPorDose)} mL/dose`} · {formatarDataHoraLocal(h.criadoEm)}
+                        {nomeMed(h)} · {fmtNumero(h.resultado.mgPorDose)} mg/dose{h.resultado.comprimidosPorDose ? ` · ${fmtNumero(h.resultado.comprimidosPorDose)} comp/dose` : ` · ${fmtNumero(h.resultado.mlPorDose)} mL/dose`} · {formatarDataHoraLocal(h.criadoEm)}
+                        {h.dataPesagem ? ` · pesagem ${new Date(`${h.dataPesagem}T12:00:00`).toLocaleDateString("pt-BR")}` : ""}
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <Button
+                        variant="outline"
+                        className="min-h-11"
+                        onClick={() => {
+                          setParaRepetir(h);
+                          setPesoHoje("");
+                        }}
+                      >
+                        <Repeat data-icon="inline-start" />
+                        Repetir cálculo
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        className="min-h-11 min-w-11"
+                        aria-label="Copiar cálculo"
+                        onClick={() => copiarCalculo(h)}
+                      >
+                        <Copy className="size-4" />
+                      </Button>
                       <Dialog>
-                        <DialogTrigger render={<Button variant="outline" size="sm" />}>
+                        <DialogTrigger render={<Button variant="outline" className="min-h-11" />}>
                           <Eye data-icon="inline-start" />
                           Ver
                         </DialogTrigger>
@@ -197,7 +367,18 @@ export default function HistoricoPage() {
                             <Detail label="Paciente" value={h.crianca.nome || "—"} />
                             <Detail label="Idade" value={`${h.crianca.idadeMeses} meses`} />
                             <Detail label="Peso" value={`${fmtNumero(h.crianca.pesoKg)} kg`} />
-                            <Detail label="Medicamento" value={nomeMed} />
+                            {h.dataPesagem && (
+                              <Detail
+                                label="Data da pesagem"
+                                value={new Date(`${h.dataPesagem}T12:00:00`).toLocaleDateString("pt-BR")}
+                              />
+                            )}
+                            {h.alergias && <Detail label="Alergias informadas" value={h.alergias} />}
+                            {h.condicoes && <Detail label="Condições informadas" value={h.condicoes} />}
+                            {h.medicamentosEmUso && (
+                              <Detail label="Medicamentos em uso" value={h.medicamentosEmUso} />
+                            )}
+                            <Detail label="Medicamento" value={nomeMed(h)} />
                             <Detail label="Dose" value={`${fmtNumero(h.doseMgKg)} mg/kg`} />
                             <Detail label="Frequência" value={`${h.dosesPorDia}x/dia`} />
                             <Detail label="Duração" value={`${h.duracaoDias} dia(s)`} />
@@ -218,20 +399,101 @@ export default function HistoricoPage() {
                                 <Detail label="Vasoconstritor" value={descreverLimiteVasoconstrictor(h.resultado.limiteAnestesico)!} />
                               </div>
                             )}
+                            {(h.resultado.alertas?.length ?? 0) > 0 && (
+                              <div className="sm:col-span-2">
+                                <Detail label="Alertas" value={h.resultado.alertas.join(" ")} />
+                              </div>
+                            )}
                           </div>
                         </DialogContent>
                       </Dialog>
-                      <Button variant="ghost" size="icon" aria-label="Excluir cálculo" onClick={() => setParaExcluir(h)}>
+                      <Button
+                        variant="ghost"
+                        className="min-h-11 min-w-11"
+                        aria-label="Excluir cálculo"
+                        onClick={() => setParaExcluir(h)}
+                      >
                         <Trash2 data-icon="inline-start" className="text-destructive" />
                       </Button>
                     </div>
                   </li>
-                );
-              })}
-            </ul>
+                ))}
+              </ul>
+              {totalPaginas > 1 && (
+                <nav
+                  className="mt-4 flex items-center justify-between gap-3"
+                  aria-label="Páginas do histórico"
+                >
+                  <Button
+                    variant="outline"
+                    className="min-h-11"
+                    disabled={paginaAtual <= 1}
+                    onClick={() => setPagina(paginaAtual - 1)}
+                  >
+                    Anterior
+                  </Button>
+                  <p className="text-sm text-muted-foreground" aria-live="polite">
+                    Página {paginaAtual} de {totalPaginas} · {filtrados.length} registros
+                  </p>
+                  <Button
+                    variant="outline"
+                    className="min-h-11"
+                    disabled={paginaAtual >= totalPaginas}
+                    onClick={() => setPagina(paginaAtual + 1)}
+                  >
+                    Próxima
+                  </Button>
+                </nav>
+              )}
+            </>
           )}
         </CardContent>
       </Card>
+
+      <Dialog
+        open={paraRepetir !== null}
+        onOpenChange={(open) => {
+          if (!open) setParaRepetir(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Repetir cálculo com o peso de hoje</DialogTitle>
+            <DialogDescription>
+              {paraRepetir && (
+                <>
+                  {nomeMed(paraRepetir)} para {paraRepetir.crianca.nome || "o paciente"} foi
+                  calculado com {fmtNumero(paraRepetir.crianca.pesoKg)} kg em{" "}
+                  {formatarDataHoraLocal(paraRepetir.criadoEm)}. Criança cresce: informe o
+                  peso de hoje — o peso antigo não é reusado.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="peso-hoje">Peso de hoje (kg) *</Label>
+            <Input
+              id="peso-hoje"
+              type="number"
+              inputMode="decimal"
+              step="0.1"
+              min={0}
+              value={pesoHoje}
+              onChange={(e) => setPesoHoje(e.target.value)}
+              placeholder="Ex.: 18,5"
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" className="min-h-11" onClick={() => setParaRepetir(null)}>
+              Cancelar
+            </Button>
+            <Button className="min-h-11" onClick={confirmarRepetir}>
+              Abrir na calculadora
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={paraExcluir !== null}
@@ -245,7 +507,7 @@ export default function HistoricoPage() {
             <DialogDescription>
               {paraExcluir && (
                 <>
-                  <span className="font-semibold text-foreground">{nomeMedExcluir}</span>
+                  <span className="font-semibold text-foreground">{nomeMed(paraExcluir)}</span>
                   {" · "}
                   {paraExcluir.crianca.nome || "Paciente"}
                   {" · "}
@@ -259,12 +521,12 @@ export default function HistoricoPage() {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setParaExcluir(null)} disabled={excluindo}>
+            <Button variant="outline" className="min-h-11" onClick={() => setParaExcluir(null)} disabled={excluindo}>
               Cancelar
             </Button>
             <Button
               variant="destructive"
-              className="bg-destructive text-white hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90"
+              className="min-h-11 bg-destructive text-white hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90"
               onClick={confirmarExclusao}
               disabled={excluindo}
             >

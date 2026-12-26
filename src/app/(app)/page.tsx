@@ -17,9 +17,20 @@ import {
   Stethoscope,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { loadCalculos, subscribeStorage } from "@/lib/storage";
+import { loadCalculos, loadPerfil, subscribeStorage } from "@/lib/storage";
 import type { CalculoSalvo } from "@/lib/types";
-import { medicamentos } from "@/lib/medicamentos";
+import { medicamentos, catalogoConferidoEm } from "@/lib/medicamentos";
+import {
+  calculoParaConferir,
+  checklistPrimeirosPassos,
+  itensParaVoceAgora,
+} from "@/lib/fase-c";
+import {
+  ETAPAS,
+  carregarLicaoEmAndamento,
+  carregarProgresso,
+} from "@/lib/trilha";
+import { CheckCircle2, Circle, Sparkles } from "lucide-react";
 import { fmtNumero } from "@/lib/calculos";
 import { formatarDataHoraLocal } from "@/lib/datas";
 
@@ -34,6 +45,30 @@ export default function DashboardPage() {
   const [tentando, setTentando] = useState(false);
 
   const [tentativa, setTentativa] = useState(0);
+  const [perfilIncompleto, setPerfilIncompleto] = useState(false);
+  const [licaoEmAndamento, setLicaoEmAndamento] = useState<string | null>(null);
+  const [licoesConcluidas, setLicoesConcluidas] = useState(0);
+  const [visitouCatalogo, setVisitouCatalogo] = useState(false);
+
+  useEffect(() => {
+    loadPerfil()
+      .then((perfil) =>
+        setPerfilIncompleto(!(perfil.nome.trim() && perfil.cro.trim() && (perfil.clinica ?? "").trim()))
+      )
+      .catch(() => {});
+    const emAndamento = carregarLicaoEmAndamento();
+    setLicaoEmAndamento(
+      emAndamento
+        ? (ETAPAS.find((e) => e.id === emAndamento.etapaId)?.titulo ?? "lição em andamento")
+        : null
+    );
+    setLicoesConcluidas(Object.keys(carregarProgresso().concluidas).length);
+    try {
+      setVisitouCatalogo(Boolean(window.localStorage.getItem("odontofarma:visitou-catalogo")));
+    } catch {
+      // sem armazenamento: checklist trata como não visitado
+    }
+  }, []);
 
   useEffect(() => {
     const carregar = () => {
@@ -121,6 +156,83 @@ export default function DashboardPage() {
           </div>
         </div>
       </section>
+
+      {!carregando && !erro && (() => {
+        const paraVoce = itensParaVoceAgora({
+          licaoEmAndamento,
+          calculosParaConferir: calculos.filter((c) =>
+            calculoParaConferir(c, catalogoConferidoEm)
+          ).length,
+          perfilIncompleto,
+          temCalculos: calculos.length > 0,
+          temLicoesConcluidas: licoesConcluidas > 0,
+        });
+        const checklist = checklistPrimeirosPassos({
+          perfilCompleto: !perfilIncompleto,
+          temCalculo: calculos.length > 0,
+          temLicao: licoesConcluidas > 0,
+          visitouCatalogo,
+        });
+        const mostrarChecklist = checklist.some((passo) => !passo.feito);
+        return (
+          <>
+            <section aria-label="Para você agora" className="flex flex-col gap-3">
+              <h3 className="flex items-center gap-2 text-base font-semibold">
+                <Sparkles className="size-4 text-primary" /> Para você agora
+              </h3>
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {paraVoce.map((item) => (
+                  <Card key={item.id} className="surface-hover flex flex-col">
+                    <CardContent className="flex flex-1 flex-col gap-2 p-4">
+                      <p className="font-semibold leading-snug">{item.titulo}</p>
+                      <p className="flex-1 text-xs leading-relaxed text-muted-foreground">
+                        {item.descricao}
+                      </p>
+                      <Button
+                        render={<Link href={item.href} />}
+                        nativeButton={false}
+                        variant="outline"
+                        className="min-h-11 w-fit"
+                      >
+                        {item.rotuloAcao}
+                        <ArrowRight data-icon="inline-end" />
+                      </Button>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </section>
+            {mostrarChecklist && (
+              <Card aria-label="Primeiros passos">
+                <CardHeader>
+                  <CardTitle className="text-base">Primeiros passos</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <ul className="flex flex-col gap-1">
+                    {checklist.map((passo) => (
+                      <li key={passo.id}>
+                        <Link
+                          href={passo.href}
+                          className="flex min-h-11 items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm transition-colors hover:bg-muted/60"
+                        >
+                          {passo.feito ? (
+                            <CheckCircle2 className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <Circle className="size-5 shrink-0 text-muted-foreground" />
+                          )}
+                          <span className={passo.feito ? "text-muted-foreground line-through" : "font-medium"}>
+                            {passo.titulo}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </CardContent>
+              </Card>
+            )}
+          </>
+        );
+      })()}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[

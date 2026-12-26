@@ -47,11 +47,9 @@ export default function TccPage() {
   const [zoomTcc, setZoomTcc] = useState<number | "fit-width">("fit-width");
 
   useEffect(() => {
-    const consulta = window.matchMedia("(min-width: 1024px)");
-    const aplicar = () => setZoomTcc(consulta.matches ? 1.5 : "fit-width");
-    aplicar();
-    consulta.addEventListener("change", aplicar);
-    return () => consulta.removeEventListener("change", aplicar);
+    // Zoom inicial decidido uma vez, na abertura. Girar/redimensionar
+    // depois NÃO remonta o visualizador: página e zoom atuais ficam.
+    if (window.matchMedia("(min-width: 1024px)").matches) setZoomTcc(1.5);
   }, []);
 
   const zoomInicial = documentoId === "cartaz" ? "fit-page" : zoomTcc;
@@ -135,7 +133,7 @@ export default function TccPage() {
         className="surface min-h-0 flex-1 overflow-hidden p-0"
       >
         <PDFViewer
-          key={`${documentoId}-${zoomInicial}`}
+          key={documentoId}
           src={documento.src}
           defaultZoom={zoomInicial}
           fileName={documento.fileName}

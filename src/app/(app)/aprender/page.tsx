@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,10 @@ import {
   progressoTemConteudo,
   etapaLiberada,
   limparLicaoEmAndamento,
+  linksDaEtapa,
+  motivoEtapaBloqueada,
+  proximaEtapa,
+  registrarResultadoExercicio,
   salvarLicaoEmAndamento,
   salvarProgresso,
   sortearFrase,
@@ -35,6 +40,7 @@ import {
   type ProgressoTrilha,
 } from "@/lib/trilha";
 import { fmtNumero } from "@/lib/calculos";
+import { textoXpConclusao } from "@/lib/fase-c";
 import {
   BookOpen,
   Check,
@@ -121,10 +127,12 @@ export default function AprenderPage() {
   const [concluida, setConcluida] = useState<null | {
     frase: string;
     xp: number;
+    xpAnterior: number | undefined;
     acertos: number;
     total: number;
     explicacao: boolean;
   }>(null);
+  const [avisoBloqueio, setAvisoBloqueio] = useState<string | null>(null);
   const [querSair, setQuerSair] = useState<null | { frase: string; destino?: string }>(null);
   // Progresso mais recente e fila de envio à conta: envios em sequência,
   // nunca em paralelo, para um PUT antigo não sobrescrever um novo.
@@ -281,6 +289,7 @@ export default function AprenderPage() {
     setConcluida({
       frase,
       xp,
+      xpAnterior: anterior?.xp,
       acertos: acertosFinais,
       total,
       explicacao: etapaAtual.tipo === "explicacao",
@@ -301,6 +310,11 @@ export default function AprenderPage() {
     }
     setVerificado(certo);
     if (certo) setAcertos((a) => a + 1);
+    // Erro guardado para "Revisar meus erros"; acertar depois remove.
+    if (etapaAtual) {
+      const atualizado = registrarResultadoExercicio(progresso, etapaAtual, exercicio, certo);
+      if (atualizado !== progresso) persistir(atualizado);
+    }
   };
 
   const avancarExercicio = () => {
@@ -334,6 +348,16 @@ export default function AprenderPage() {
     if (destino) router.push(destino);
   };
 
+  // Pausar mantém a lição em andamento salva neste aparelho: ao voltar
+  // ao Aprender, ela reabre exatamente neste ponto.
+  const pausarEContinuarDepois = () => {
+    const destino = querSair?.destino;
+    setQuerSair(null);
+    setEtapaAtual(null);
+    setConcluida(null);
+    if (destino) router.push(destino);
+  };
+
   const podeVerificar = useMemo(() => {
     if (!exercicio) return false;
     return exercicio.tipo === "completar"
@@ -358,10 +382,11 @@ export default function AprenderPage() {
               <p className="text-lg font-medium leading-snug">{concluida.frase}</p>
               <div className={`grid gap-3 ${concluida.explicacao ? "grid-cols-1" : "grid-cols-2"}`}>
                 <div className="rounded-2xl border border-primary/30 bg-primary/10 p-4 text-center">
-                  <p className="flex items-center justify-center gap-1 text-2xl font-bold">
-                    <Star className="size-5 text-primary" /> +{concluida.xp}
+                  <p className="flex items-center justify-center gap-1 text-lg font-bold leading-snug">
+                    <Star className="size-5 shrink-0 text-primary" />
+                    {textoXpConclusao(concluida.xp, concluida.xpAnterior)}
                   </p>
-                  <p className="text-xs text-muted-foreground">XP ganho</p>
+                  <p className="text-xs text-muted-foreground">XP desta conclusão</p>
                 </div>
                 {!concluida.explicacao && (
                   <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-center">
@@ -372,17 +397,34 @@ export default function AprenderPage() {
                   </div>
                 )}
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button
                   variant="outline"
-                  className="flex-1"
+                  className="min-h-11 flex-1"
                   onClick={() => iniciarEtapa(etapaAtual)}
                 >
                   <RotateCcw data-icon="inline-start" />
                   {concluida.explicacao ? "Reler" : "Refazer"}
                 </Button>
+                {proximaEtapa(etapaAtual.id) ? (
+                  <Button
+                    className="min-h-11 flex-1"
+                    onClick={() => {
+                      const proxima = proximaEtapa(etapaAtual.id);
+                      if (proxima) iniciarEtapa(proxima);
+                    }}
+                  >
+                    Próxima lição
+                    <ChevronRight data-icon="inline-end" />
+                  </Button>
+                ) : (
+                  <p className="flex min-h-11 flex-1 items-center justify-center text-sm font-semibold">
+                    Fim da trilha — parabéns!
+                  </p>
+                )}
                 <Button
-                  className="flex-1"
+                  variant="ghost"
+                  className="min-h-11 flex-1"
                   onClick={() => {
                     limparLicaoEmAndamento();
                     setConcluida(null);
@@ -391,6 +433,19 @@ export default function AprenderPage() {
                 >
                   Voltar à trilha
                 </Button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {linksDaEtapa(etapaAtual).map((link) => (
+                  <Button
+                    key={link.href + link.rotulo}
+                    render={<Link href={link.href} />}
+                    nativeButton={false}
+                    variant="outline"
+                    className="min-h-11"
+                  >
+                    {link.rotulo}
+                  </Button>
+                ))}
               </div>
             </div>
           )}
@@ -410,16 +465,21 @@ export default function AprenderPage() {
             <p className="leading-relaxed">{querSair?.frase}</p>
             <p className="text-sm text-muted-foreground">
               {etapaAtual.tipo === "explicacao"
-                ? `Você está na página ${indice + 1} de ${totalPassos} da explicação. Se sair agora, ela não conta como concluída.`
-                : `Você está no exercício ${indice + 1} de ${totalPassos} e já garantiu ${acertos * 10} XP nesta lição. Se sair agora, esse progresso se perde.`}
+                ? `Você está na página ${indice + 1} de ${totalPassos} da explicação. Pausando, você volta exatamente aqui neste aparelho; ela só conta como concluída ao terminar.`
+                : `Você está no exercício ${indice + 1} de ${totalPassos}, com ${acertos} acerto(s) até aqui. Pausando, você volta exatamente aqui neste aparelho.`}
             </p>
-            <div className="flex gap-2">
-              <Button variant="outline" className="flex-1" onClick={sairMesmoAssim}>
-                Sair mesmo assim
+            <div className="flex flex-col gap-2">
+              <Button className="min-h-11 w-full" onClick={pausarEContinuarDepois}>
+                Pausar e continuar depois
               </Button>
-              <Button className="flex-1" onClick={() => setQuerSair(null)}>
-                Continuar
-              </Button>
+              <div className="flex gap-2">
+                <Button variant="outline" className="min-h-11 flex-1" onClick={() => setQuerSair(null)}>
+                  Continuar agora
+                </Button>
+                <Button variant="ghost" className="min-h-11 flex-1" onClick={sairMesmoAssim}>
+                  Sair e descartar
+                </Button>
+              </div>
             </div>
           </div>
         </DialogContent>
@@ -678,7 +738,7 @@ export default function AprenderPage() {
           Por que a conta certa importa em odontopediatria, como fazer a conta de
           medicamento e de anestésico e o checklist antes, durante e depois. Cada unidade
           tem uma parte só de explicação e partes só de exercícios — conclua uma etapa para
-          liberar a próxima. Seu progresso fica salvo neste dispositivo.
+          liberar a próxima. Seu progresso fica salvo na sua conta e neste aparelho.
         </p>
       </div>
 
@@ -702,6 +762,55 @@ export default function AprenderPage() {
           </CardContent>
         </Card>
       </div>
+
+      {avisoBloqueio && (
+        <p
+          role="status"
+          className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+        >
+          {avisoBloqueio}
+        </p>
+      )}
+
+      {Object.keys(progresso.erros ?? {}).length > 0 && (
+        <section aria-label="Revisar meus erros" className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold">Revisar meus erros</h2>
+          <p className="-mt-2 text-sm text-muted-foreground">
+            Exercícios que você errou. Ao acertar o mesmo exercício de novo, ele sai daqui.
+          </p>
+          <ul className="flex flex-col gap-3">
+            {Object.entries(progresso.erros ?? {}).map(([id, erro]) => {
+              const etapaDoErro = ETAPAS.find((e) => e.id === erro.etapaId);
+              return (
+                <li key={id}>
+                  <Card>
+                    <CardContent className="flex flex-col gap-2 p-4">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        {erro.etapaTitulo}
+                      </p>
+                      <p className="font-medium">{erro.pergunta}</p>
+                      <p className="text-sm">
+                        <strong>Resposta certa:</strong> {erro.respostaCerta}
+                      </p>
+                      <p className="text-sm text-muted-foreground">{erro.explicacao}</p>
+                      {etapaDoErro && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="min-h-11 w-fit"
+                          onClick={() => iniciarEtapa(etapaDoErro)}
+                        >
+                          Refazer esta lição
+                        </Button>
+                      )}
+                    </CardContent>
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {TRILHA.map((unidade) => (
         <section key={unidade.id} className="flex flex-col gap-3 lg:gap-5">
@@ -728,8 +837,18 @@ export default function AprenderPage() {
                 >
                   <button
                     type="button"
-                    disabled={!liberada}
-                    onClick={() => iniciarEtapa(etapa)}
+                    aria-disabled={!liberada}
+                    onClick={() => {
+                      if (!liberada) {
+                        setAvisoBloqueio(
+                          motivoEtapaBloqueada(progresso, indiceDaEtapa) ??
+                            "Conclua a etapa anterior para liberar esta."
+                        );
+                        return;
+                      }
+                      setAvisoBloqueio(null);
+                      iniciarEtapa(etapa);
+                    }}
                     aria-label={
                       feita
                         ? `${explicacao ? "Reler explicação" : "Refazer lição"} ${etapa.titulo}`
@@ -770,6 +889,24 @@ export default function AprenderPage() {
                     <p className="text-xs leading-snug text-muted-foreground sm:text-sm lg:text-base">
                       {etapa.descricao}
                     </p>
+                    {!liberada && (
+                      <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300 sm:text-sm">
+                        {motivoEtapaBloqueada(progresso, indiceDaEtapa)}
+                      </p>
+                    )}
+                    {liberada && (
+                      <span className="mt-1 flex flex-wrap gap-x-3">
+                        {linksDaEtapa(etapa).map((link) => (
+                          <Link
+                            key={link.href + link.rotulo}
+                            href={link.href}
+                            className="inline-flex min-h-11 items-center text-xs font-medium text-primary hover:underline sm:text-sm"
+                          >
+                            {link.rotulo}
+                          </Link>
+                        ))}
+                      </span>
+                    )}
                     {feita && (
                       <Badge variant="secondary" className="mt-1">
                         {explicacao

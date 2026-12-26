@@ -19,8 +19,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useAuth } from "@/components/auth-provider";
-import { abrirOnboarding } from "@/components/onboarding";
-import { abrirOnboardingMobile } from "@/lib/onboarding";
+import { abrirTour } from "@/components/product-tour";
 import { InstallAppButton } from "@/components/install-app";
 
 const items = [
@@ -163,7 +162,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
               <button
                 type="button"
                 onClick={() => signOut()}
-                className="shrink-0 text-muted-foreground hover:text-foreground"
+                className="min-h-11 shrink-0 px-2 text-muted-foreground hover:text-foreground"
               >
                 Sair
               </button>
@@ -183,11 +182,12 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
             size="sm"
             data-tour="rever-tutorial"
             onClick={() => {
-              abrirOnboardingMobile();
-              abrirOnboarding();
+              // Rever tutorial = só o tour guiado. O questionário de
+              // primeiro acesso não reabre.
               onNavigate?.();
+              abrirTour();
             }}
-            className="w-full min-w-0 justify-start gap-2"
+            className="min-h-11 w-full min-w-0 justify-start gap-2"
           >
             <Sparkles className="size-4 shrink-0" />
             <span className="truncate">Rever tutorial</span>

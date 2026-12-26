@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { medicamentos } from "@/lib/medicamentos";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { medicamentos, catalogoConferidoEm } from "@/lib/medicamentos";
 import {
   calcularDose,
   calcularLimiteAnestesico,
@@ -62,6 +62,32 @@ import {
   Scale,
 } from "lucide-react";
 import { saveCalculo, makeCalculoId } from "@/lib/storage";
+import {
+  RASCUNHO_CALCULADORA_KEY,
+  correspondeBuscaCatalogo,
+  lerRascunho,
+  limparRascunho,
+  salvarRascunho,
+} from "@/lib/fase-c";
+
+interface RascunhoCalculadora {
+  nome: string;
+  idadeValor: string;
+  idadeUnidade: "meses" | "anos";
+  peso: string;
+  medId: string;
+  apId: string;
+  doseMgKg: string;
+  dosesPorDia: string;
+  duracao: string;
+  modo: "medicamento" | "anestesico";
+  modoEscolhido: boolean;
+  tubetesProcedimento: string;
+  perfil: PerfilSeguranca;
+  dataPesagem: string;
+  etapa: number;
+  subEtapa: number;
+}
 
 export default function CalculadoraPage() {
   const [nome, setNome] = useState("");
@@ -104,6 +130,10 @@ export default function CalculadoraPage() {
   const [assinaturaConfirmada, setAssinaturaConfirmada] = useState<string | null>(null);
   // "Salvo" só depois que o servidor confirma: salvando → salvo/erro.
   const [salvamento, setSalvamento] = useState<"salvando" | "salvo" | "erro" | null>(null);
+  const [ofertaRascunho, setOfertaRascunho] = useState<RascunhoCalculadora | null>(null);
+  const [rascunhoVerificado, setRascunhoVerificado] = useState(false);
+  const tituloEtapaRef = useRef<HTMLHeadingElement>(null);
+  const primeiraEtapaRef = useRef(true);
 
   // Corrigiu qualquer campo do fluxo, o banner de erro some na hora
   // (sem esperar tocar em Continuar de novo).
@@ -120,13 +150,10 @@ export default function CalculadoraPage() {
       ),
     [modo]
   );
-  const produtosVisiveis = useMemo(() => {
-    const termo = buscaProduto.trim().toLowerCase();
-    if (!termo) return medicamentosFiltrados;
-    return medicamentosFiltrados.filter((m) =>
-      `${m.nome} ${m.categoria} ${m.principioAtivo}`.toLowerCase().includes(termo)
-    );
-  }, [medicamentosFiltrados, buscaProduto]);
+  const produtosVisiveis = useMemo(
+    () => medicamentosFiltrados.filter((m) => correspondeBuscaCatalogo(m, buscaProduto)),
+    [medicamentosFiltrados, buscaProduto]
+  );
   const med = useMemo(() => medicamentos.find((m) => m.id === medId), [medId]);
   const topico = !!med?.topico;
   const riscoCardio = riscoCardiovascular(textoCondicoes(perfil));
@@ -386,6 +413,8 @@ export default function CalculadoraPage() {
   }
 
   function resetar() {
+    limparRascunho(RASCUNHO_CALCULADORA_KEY);
+    setOfertaRascunho(null);
     setModo("medicamento");
     setNome("");
     setIdadeValor("");
@@ -489,6 +518,7 @@ export default function CalculadoraPage() {
     }
     try {
       const r = calcularDose(params);
+      limparRascunho(RASCUNHO_CALCULADORA_KEY);
       setResultado(r);
       setEtapa(3);
       setSalvamento("salvando");
@@ -502,6 +532,11 @@ export default function CalculadoraPage() {
         dosesPorDia: frequencia,
         duracaoDias: dias,
         resultado: r,
+        dataPesagem,
+        alergias: resumoGrupo(CHIPS_ALERGIAS, perfil.alergias) || undefined,
+        condicoes: resumoGrupo(CHIPS_CONDICOES, perfil.condicoes) || undefined,
+        medicamentosEmUso: resumoGrupo(CHIPS_EM_USO, perfil.emUso) || undefined,
+        catalogoConferidoEm,
       })
         .then(() => {
           setSalvamento("salvo");
@@ -666,11 +701,125 @@ export default function CalculadoraPage() {
     }
   }
 
-  // Ao trocar de etapa, volta ao topo da área da etapa (e da área principal).
+  // Ao trocar de etapa, volta ao topo e move o foco para o título da
+  // etapa (teclado/leitor de tela acompanham a troca).
   useEffect(() => {
     document.querySelector("[data-app-main]")?.scrollTo({ top: 0 });
     document.querySelector("[data-calculadora-etapa]")?.scrollTo({ top: 0 });
+    if (primeiraEtapaRef.current) {
+      primeiraEtapaRef.current = false;
+      return;
+    }
+    tituloEtapaRef.current?.focus({ preventScroll: true });
   }, [etapa, subEtapa]);
+
+  // Entrada por link: "Repetir cálculo" do Histórico (peso de hoje já
+  // confirmado no modal) ou "Calcular" direto do cartão do Catálogo.
+  // Sem link, oferece retomar o rascunho salvo neste aparelho.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const medLink = medicamentos.find(
+      (m) => m.id === (params.get("repetir") ?? params.get("medicamento") ?? "")
+    );
+    if (medLink) {
+      const repetindo = params.has("repetir");
+      setModo(medLink.categoria === "Anestésicos locais" ? "anestesico" : "medicamento");
+      setModoEscolhido(true);
+      setMedId(medLink.id);
+      setApId(
+        medLink.apresentacoes.find((a) => a.id === params.get("apresentacao"))?.id ??
+          medLink.apresentacoes[0]?.id ??
+          ""
+      );
+      if (params.get("nome")) setNome(params.get("nome") ?? "");
+      const idadeMesesLink = Number(params.get("idadeMeses"));
+      if (idadeMesesLink > 0) {
+        setIdadeUnidade("meses");
+        setIdadeValor(String(idadeMesesLink));
+      }
+      if (params.get("pesoKg")) setPeso(params.get("pesoKg") ?? "");
+      if (params.get("doseMgKg")) setDoseMgKg(params.get("doseMgKg") ?? "");
+      if (params.get("dosesPorDia")) setDosesPorDia(params.get("dosesPorDia") ?? "");
+      if (params.get("duracaoDias")) setDuracao(params.get("duracaoDias") ?? "");
+      if (repetindo) {
+        // Peso confirmado hoje no modal do Histórico.
+        setDataPesagem(new Date().toLocaleDateString("en-CA"));
+        setEtapa(1);
+        toast.info("Cálculo repetido com o peso de hoje. Confira a etapa de Segurança.");
+      }
+      setRascunhoVerificado(true);
+      return;
+    }
+    const rascunho = lerRascunho<RascunhoCalculadora>(RASCUNHO_CALCULADORA_KEY);
+    if (rascunho && (rascunho.dados.nome || rascunho.dados.peso || rascunho.dados.medId)) {
+      setOfertaRascunho(rascunho.dados);
+    }
+    setRascunhoVerificado(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Rascunho: salva enquanto preenche (recarregar não perde o fluxo);
+  // limpa ao concluir o cálculo ou ao limpar a tela.
+  useEffect(() => {
+    if (!rascunhoVerificado || ofertaRascunho || etapa === 3) return;
+    if (!nome && !peso && !medId && !idadeValor) return;
+    salvarRascunho<RascunhoCalculadora>(RASCUNHO_CALCULADORA_KEY, {
+      nome, idadeValor, idadeUnidade, peso, medId, apId, doseMgKg,
+      dosesPorDia, duracao, modo, modoEscolhido, tubetesProcedimento,
+      perfil, dataPesagem, etapa, subEtapa,
+    });
+  }, [rascunhoVerificado, ofertaRascunho, etapa, subEtapa, nome, idadeValor,
+      idadeUnidade, peso, medId, apId, doseMgKg, dosesPorDia, duracao, modo,
+      modoEscolhido, tubetesProcedimento, perfil, dataPesagem]);
+
+  function retomarRascunho() {
+    if (!ofertaRascunho) return;
+    const d = ofertaRascunho;
+    setNome(d.nome ?? "");
+    setIdadeValor(d.idadeValor ?? "");
+    setIdadeUnidade(d.idadeUnidade === "meses" ? "meses" : "anos");
+    setPeso(d.peso ?? "");
+    setMedId(d.medId ?? "");
+    setApId(d.apId ?? "");
+    setDoseMgKg(d.doseMgKg ?? "");
+    setDosesPorDia(d.dosesPorDia ?? "");
+    setDuracao(d.duracao ?? "");
+    setModo(d.modo === "anestesico" ? "anestesico" : "medicamento");
+    setModoEscolhido(Boolean(d.modoEscolhido));
+    setTubetesProcedimento(d.tubetesProcedimento ?? "");
+    if (d.perfil) setPerfil(d.perfil);
+    setDataPesagem(d.dataPesagem ?? "");
+    setEtapa(Math.min(2, Math.max(0, d.etapa ?? 0)));
+    setSubEtapa(Math.min(2, Math.max(0, d.subEtapa ?? 0)));
+    setOfertaRascunho(null);
+    toast.success("Rascunho retomado de onde você parou.");
+  }
+
+  function descartarRascunho() {
+    limparRascunho(RASCUNHO_CALCULADORA_KEY);
+    setOfertaRascunho(null);
+  }
+
+  /** Novo cálculo para o mesmo paciente, sem redigitar segurança. */
+  function novoCalculoMesmoPaciente() {
+    setMedId("");
+    setApId("");
+    setDoseMgKg("");
+    setDosesPorDia("");
+    setDuracao("");
+    setTubetesProcedimento("");
+    setProfilaxia(false);
+    setAssinaturaConfirmada(null);
+    setResultado(null);
+    setSalvamento(null);
+    setErros([]);
+    setErroEtapa(null);
+    setModoEscolhido(false);
+    setBuscaProduto("");
+    setEtapa(2);
+    setSubEtapa(0);
+    toast.info("Mesmo paciente e mesma segurança — escolha o próximo produto.");
+  }
 
   const passosFluxo = [
     { titulo: "Paciente", pergunta: "Quem é o paciente?", ajuda: "Nome, idade e peso atual da criança." },
@@ -691,13 +840,33 @@ export default function CalculadoraPage() {
     <div className="-my-4 grid h-[calc(100%+2rem)] min-h-0 w-full grid-rows-[auto_minmax(0,1fr)_auto] gap-4 py-4 sm:gap-5">
       {/* Cabeçalho fixo do fluxo: progresso + resumo do paciente */}
       <div className="flex shrink-0 flex-col gap-4">
+      {ofertaRascunho && (
+        <div
+          role="status"
+          className="flex flex-col gap-3 rounded-2xl border border-primary/40 bg-primary/5 p-4 sm:flex-row sm:items-center"
+        >
+          <p className="flex-1 text-sm">
+            <strong>Você tinha um cálculo em andamento</strong>
+            {ofertaRascunho.nome ? ` para ${ofertaRascunho.nome}` : ""} neste aparelho.
+            Quer retomar de onde parou?
+          </p>
+          <div className="flex shrink-0 gap-2">
+            <Button type="button" variant="outline" className="min-h-11" onClick={descartarRascunho}>
+              Descartar
+            </Button>
+            <Button type="button" className="min-h-11" onClick={retomarRascunho}>
+              Retomar rascunho
+            </Button>
+          </div>
+        </div>
+      )}
       {/* Progresso do fluxo */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Calculadora · Etapa {passoAtual + 1} de {passosFluxo.length} · {passo.titulo}
           </p>
-          <Button variant="ghost" size="sm" onClick={resetar} className="shrink-0">
+          <Button variant="ghost" onClick={resetar} className="min-h-11 shrink-0">
             <RotateCcw data-icon="inline-start" />
             Limpar
           </Button>
@@ -773,7 +942,7 @@ export default function CalculadoraPage() {
         className="animate-fade-in mx-auto flex min-h-full w-full max-w-6xl flex-col justify-center gap-4 py-2 sm:py-3"
       >
         <div>
-          <h2 className="text-xl font-bold tracking-tight sm:text-2xl lg:text-3xl">{passo.pergunta}</h2>
+          <h2 ref={tituloEtapaRef} tabIndex={-1} className="text-xl font-bold tracking-tight outline-none sm:text-2xl lg:text-3xl">{passo.pergunta}</h2>
           <p className="mt-1 text-muted-foreground lg:text-lg">{passo.ajuda}</p>
         </div>
 
@@ -1183,8 +1352,8 @@ export default function CalculadoraPage() {
                     )}
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div className="flex flex-col gap-2">
-                        <Label>{profilaxia ? "Dose única (mg/kg)" : "Dose (mg/kg)"}</Label>
-                        <Input
+                        <Label htmlFor="dose-mgkg">{profilaxia ? "Dose única (mg/kg)" : "Dose (mg/kg)"}</Label>
+                        <Input id="dose-mgkg"
                           type="number"
                           step="0.1"
                           min={med.doseMgKgPorDose.min > 0 ? med.doseMgKgPorDose.min : 0.1}
@@ -1223,8 +1392,8 @@ export default function CalculadoraPage() {
                       </div>
                       {anestesico ? (
                         <div className="flex flex-col gap-2">
-                          <Label>Tubetes previstos no procedimento</Label>
-                          <Input
+                          <Label htmlFor="tubetes-previstos">Tubetes previstos no procedimento</Label>
+                          <Input id="tubetes-previstos"
                             type="number"
                             min={0}
                             step={1}
@@ -1243,8 +1412,8 @@ export default function CalculadoraPage() {
                         </div>
                       ) : (
                         <div className="flex flex-col gap-2">
-                          <Label>Doses por dia</Label>
-                          <Input
+                          <Label htmlFor="doses-por-dia">Doses por dia</Label>
+                          <Input id="doses-por-dia"
                             type="number"
                             min={med.frequenciaPorDia.min}
                             max={med.frequenciaPorDia.max}
@@ -1259,8 +1428,8 @@ export default function CalculadoraPage() {
 
                     {!anestesico && (
                       <div className="flex flex-col gap-2">
-                        <Label>Duração (dias)</Label>
-                        <Input type="number" min={1} max={med.duracaoMaximaDias} value={duracao} disabled={profilaxia || med.regime === "azitromicina"} onChange={(e) => setDuracao(e.target.value)} placeholder="Ex.: 5" />
+                        <Label htmlFor="duracao-dias">Duração (dias)</Label>
+                        <Input id="duracao-dias" type="number" min={1} max={med.duracaoMaximaDias} value={duracao} disabled={profilaxia || med.regime === "azitromicina"} onChange={(e) => setDuracao(e.target.value)} placeholder="Ex.: 5" />
                         {med.duracaoMaximaDias !== undefined && !profilaxia && (
                           <p className="text-xs text-muted-foreground">Calculadora restringe a {med.duracaoMaximaDias} dia(s) neste fluxo.</p>
                         )}
@@ -1270,12 +1439,12 @@ export default function CalculadoraPage() {
                     {anestesico && med && (
                       <div className="grid gap-4 sm:grid-cols-2 rounded-xl border border-primary/30 bg-primary/5 p-4">
                         <div className="flex flex-col gap-2">
-                          <Label>Dose máx. recomendada (mg/kg)</Label>
-                          <Input value={fmtNumero(med.doseMgKgPorDose.max)} readOnly className="bg-muted/50" />
+                          <Label htmlFor="dose-max-recomendada">Dose máx. recomendada (mg/kg)</Label>
+                          <Input id="dose-max-recomendada" value={fmtNumero(med.doseMgKgPorDose.max)} readOnly className="bg-muted/50" />
                         </div>
                         <div className="flex flex-col gap-2">
-                          <Label>Dose máx. absoluta (mg)</Label>
-                          <Input value={med.doseMaxMgPorDia ? fmtNumero(med.doseMaxMgPorDia) : "—"} readOnly className="bg-muted/50" />
+                          <Label htmlFor="dose-max-absoluta">Dose máx. absoluta (mg)</Label>
+                          <Input id="dose-max-absoluta" value={med.doseMaxMgPorDia ? fmtNumero(med.doseMaxMgPorDia) : "—"} readOnly className="bg-muted/50" />
                         </div>
                         {med.vasoconstrictor && (
                           <div className="sm:col-span-2 rounded-lg bg-background/60 p-3 text-xs text-muted-foreground">
@@ -1512,7 +1681,7 @@ export default function CalculadoraPage() {
                   </>
                 )}
               </p>
-              <p className="mt-2 text-lg">
+              <p className="mt-2 text-lg" role="status" aria-live="polite">
                 <strong>{nome.trim() || "Paciente"}</strong> · {med?.nome} · {fmtNumero(resultado.mgPorDose)} mg
                 {resultado.comprimidosPorDose
                   ? ` · ${fmtNumero(resultado.comprimidosPorDose)} comprimido(s)`
@@ -1706,11 +1875,11 @@ export default function CalculadoraPage() {
                 )}
 
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button variant="outline" size="sm" onClick={copiarResultado}>
+                  <Button variant="outline" className="min-h-11" onClick={copiarResultado}>
                     <Copy data-icon="inline-start" />
                     Copiar resultado
                   </Button>
-                  <Button variant="outline" size="sm" onClick={() => setOrientacaoAberta(true)}>
+                  <Button variant="outline" className="min-h-11" onClick={() => setOrientacaoAberta(true)}>
                     <FileText data-icon="inline-start" />
                     Gerar orientação
                   </Button>
@@ -1751,10 +1920,19 @@ export default function CalculadoraPage() {
           <span className="hidden sm:block" />
         )}
         {etapa === 3 ? (
-          <Button onClick={resetar} className="ml-auto h-14 flex-1 rounded-2xl text-base font-bold sm:max-w-xs">
-            <RotateCcw data-icon="inline-start" />
-            Novo cálculo
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              onClick={novoCalculoMesmoPaciente}
+              className="ml-auto h-14 flex-1 rounded-2xl text-base font-semibold sm:max-w-xs"
+            >
+              Novo cálculo, mesmo paciente
+            </Button>
+            <Button onClick={resetar} className="h-14 flex-1 rounded-2xl text-base font-bold sm:max-w-xs">
+              <RotateCcw data-icon="inline-start" />
+              Novo cálculo
+            </Button>
+          </>
         ) : (
           <Button
             onClick={avancar}

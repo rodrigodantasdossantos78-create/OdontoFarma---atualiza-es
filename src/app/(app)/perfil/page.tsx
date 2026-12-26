@@ -4,7 +4,17 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Loader2, ShieldCheck, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  History,
+  Loader2,
+  MapPin,
+  Monitor,
+  ShieldCheck,
+  Smartphone,
+  Tablet,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,6 +27,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/components/auth-provider";
+import { Badge } from "@/components/ui/badge";
 
 function normalizar(texto: string) {
   return texto
@@ -25,6 +36,127 @@ function normalizar(texto: string) {
     .trim()
     .toLowerCase()
     .replace(/\s+/g, " ");
+}
+
+interface SessaoAcesso {
+  atual: boolean;
+  aplicativo: "navegador" | "pwa";
+  navegador: string;
+  sistema: string;
+  tipoAparelho: string;
+  rotulo: string;
+  ip: string | null;
+  local: string | null;
+  primeiroAcessoEm: string | null;
+  ultimoAcessoEm: string | null;
+}
+
+function formatarDataHora(iso: string | null): string {
+  if (!iso) return "";
+  const data = new Date(iso);
+  if (Number.isNaN(data.getTime())) return "";
+  const dia = data.toLocaleDateString("pt-BR");
+  const hora = data.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return `${dia} às ${hora}`;
+}
+
+function IconeAparelho({ tipo }: { tipo: string }) {
+  const classe = "size-5 shrink-0 text-primary";
+  if (tipo === "celular") return <Smartphone className={classe} />;
+  if (tipo === "tablet") return <Tablet className={classe} />;
+  return <Monitor className={classe} />;
+}
+
+function RegistroDeSessoes() {
+  const [sessoes, setSessoes] = useState<SessaoAcesso[] | null>(null);
+  const [erro, setErro] = useState(false);
+
+  useEffect(() => {
+    let ativo = true;
+    fetch("/api/data/sessoes", { cache: "no-store" })
+      .then(async (res) => {
+        const data = (await res.json().catch(() => ({}))) as {
+          sessoes?: SessaoAcesso[];
+        };
+        if (!ativo) return;
+        if (!res.ok) {
+          setErro(true);
+          setSessoes([]);
+          return;
+        }
+        setSessoes(Array.isArray(data.sessoes) ? data.sessoes : []);
+      })
+      .catch(() => {
+        if (!ativo) return;
+        setErro(true);
+        setSessoes([]);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
+  return (
+    <section className="surface p-5 sm:p-6 lg:col-span-2 lg:p-8">
+      <h2 className="flex items-center gap-2 text-base font-semibold">
+        <History className="size-4 text-primary" /> Registro de sessões
+      </h2>
+      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+        Aparelhos e navegadores que acessaram sua conta, com data, hora e localização
+        aproximada pelo IP. Se aparecer um acesso que você não reconhece, troque a senha
+        da sua conta Google.
+      </p>
+
+      {sessoes === null ? (
+        <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" /> Carregando sessões…
+        </p>
+      ) : sessoes.length === 0 ? (
+        <p className="mt-4 rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
+          {erro
+            ? "Não foi possível carregar o registro agora. Tente recarregar a página."
+            : "Nenhuma sessão registrada ainda — os próximos acessos aparecem aqui."}
+        </p>
+      ) : (
+        <ul className="mt-4 divide-y divide-border">
+          {sessoes.map((sessao, indice) => (
+            <li
+              key={`${sessao.ultimoAcessoEm ?? ""}-${indice}`}
+              className="flex items-start gap-3 py-3 first:pt-1 last:pb-0"
+            >
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10">
+                <IconeAparelho tipo={sessao.tipoAparelho} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                  {sessao.aplicativo === "pwa"
+                    ? `Aplicativo instalado · ${sessao.sistema || sessao.rotulo}`
+                    : sessao.rotulo}
+                  {sessao.atual ? <Badge>Este aparelho · sessão atual</Badge> : null}
+                </p>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  Último acesso em {formatarDataHora(sessao.ultimoAcessoEm)}
+                  {sessao.primeiroAcessoEm &&
+                  sessao.primeiroAcessoEm.slice(0, 10) !==
+                    (sessao.ultimoAcessoEm ?? "").slice(0, 10)
+                    ? ` · primeiro acesso em ${formatarDataHora(sessao.primeiroAcessoEm)}`
+                    : ""}
+                </p>
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                  {sessao.local ? (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="size-3" /> {sessao.local} (aproximado)
+                    </span>
+                  ) : null}
+                  {sessao.ip ? <span>IP {sessao.ip}</span> : null}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 export default function PerfilPage() {
@@ -145,6 +277,8 @@ export default function PerfilPage() {
         </div>
       </section>
 
+      <RegistroDeSessoes />
+
       <section className="rounded-2xl border border-destructive/40 bg-destructive/5 p-5 sm:p-6 lg:col-span-2 lg:p-8">
         <h2 className="flex items-center gap-2 text-base font-semibold text-destructive">
           <AlertTriangle className="size-4" /> Zona de perigo
@@ -152,7 +286,7 @@ export default function PerfilPage() {
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           Excluir a conta apaga <strong className="text-foreground">para sempre</strong> todos os
           seus dados no OdontoFarma: perfil profissional, pacientes, cálculos, catálogo salvo,
-          respostas do onboarding e registros de aceite. Também encerra seu login neste aparelho.
+          respostas do onboarding, registros de aceite e o registro de sessões. Também encerra seu login neste aparelho.
           Isso <strong className="text-foreground">não</strong> apaga sua conta do Google.
         </p>
         <p className="mt-1 text-sm font-medium text-destructive">

@@ -13,7 +13,10 @@ export default function PrivacidadePage() {
             Ao entrar com o Google, guardamos apenas o identificador da conta, o e-mail, o nome e
             a foto, para manter sua sessão aberta. Os dados que você salva no app — perfil
             profissional, pacientes, cálculos, catálogo e respostas do onboarding — ficam no
-            Supabase, vinculados à sua conta. Cada usuário só acessa os próprios dados.
+            Supabase, vinculados à sua conta. Cada usuário só acessa os próprios dados. Para sua
+            segurança, também registramos cada acesso à conta — data e hora, aparelho,
+            navegador ou aplicativo instalado, endereço IP e localização aproximada pelo IP —
+            visível para você na página Perfil, em Registro de sessões.
           </p>
         </section>
         <section>
@@ -33,7 +36,8 @@ export default function PrivacidadePage() {
         <section>
           <h2 className="text-base font-semibold">4. Por quanto tempo</h2>
           <p className="mt-2">
-            Seus dados ficam salvos enquanto sua conta existir no app. Você pode excluir tudo a
+            Seus dados ficam salvos enquanto sua conta existir no app; o registro de sessões
+            apaga acessos parados há mais de 180 dias. Você pode excluir tudo a
             qualquer momento na página Perfil, botão Excluir minha conta para sempre.
           </p>
         </section>
@@ -41,7 +45,8 @@ export default function PrivacidadePage() {
           <h2 className="text-base font-semibold">5. Exclusão da conta</h2>
           <p className="mt-2">
             A exclusão apaga para sempre, do Supabase, seu perfil profissional, pacientes,
-            cálculos, catálogo salvo, respostas do onboarding e registros de aceite, e encerra
+            cálculos, catálogo salvo, respostas do onboarding, registros de aceite e o registro
+            de sessões, e encerra
             sua sessão neste aparelho. Ela não apaga sua conta do Google: para isso, acesse as
             configurações da sua Conta Google. Depois de excluir, não há como recuperar.
           </p>

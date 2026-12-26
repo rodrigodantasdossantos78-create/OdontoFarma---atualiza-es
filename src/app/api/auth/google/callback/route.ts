@@ -5,6 +5,7 @@ import {
   sessionCookieName,
   sessionMaxAge,
 } from "@/lib/session";
+import { registrarSessao } from "@/lib/sessoes-server";
 
 
 function fail(origin: string, message: string) {
@@ -70,12 +71,18 @@ export async function GET(req: NextRequest) {
     return fail(origin, "Sua conta Google não retornou um e-mail.");
   }
 
-  const token = createSessionToken({
+  const sessao = {
     id: profile.sub,
     email: profile.email,
     name: profile.name ?? "",
     picture: profile.picture ?? null,
-  });
+    sid: crypto.randomUUID(),
+  };
+  const token = createSessionToken(sessao);
+
+  // Registro de sessões (Perfil): aparelho, IP e local aproximado do login.
+  // Falha aqui nunca impede o login.
+  await registrarSessao({ user: sessao, sessaoId: sessao.sid, headers: req.headers });
 
   const res = NextResponse.redirect(new URL("/", origin));
   res.cookies.set(STATE_COOKIE, "", { path: "/", maxAge: 0 });

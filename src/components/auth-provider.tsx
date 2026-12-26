@@ -18,6 +18,27 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/**
+ * Avisa o servidor deste acesso para o registro de sessões do Perfil.
+ * Informa se é o aplicativo instalado (PWA) ou o navegador; o resto
+ * (aparelho, IP, local aproximado) o servidor lê dos cabeçalhos.
+ */
+let acessoRegistrado = false;
+function registrarAcesso() {
+  if (acessoRegistrado) return;
+  acessoRegistrado = true;
+  const pwa =
+    window.matchMedia("(display-mode: standalone)").matches ||
+    (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+  fetch("/api/data/sessoes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ aplicativo: pwa ? "pwa" : "navegador" }),
+    cache: "no-store",
+    keepalive: true,
+  }).catch(() => {});
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -31,6 +52,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!active) return;
         setUser(data.user ?? null);
         setConfigured(Boolean(data.configured));
+        if (data.user) registrarAcesso();
       })
       .catch(() => {
         if (active) setUser(null);

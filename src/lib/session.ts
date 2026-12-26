@@ -5,6 +5,8 @@ export interface SessionUser {
   email: string;
   name: string;
   picture: string | null;
+  /** Identificador desta sessão de login (registro de sessões). */
+  sid?: string;
 }
 
 export const sessionCookieName = "of_session";
@@ -20,7 +22,11 @@ function sign(data: string) {
 
 export function createSessionToken(user: SessionUser) {
   const payload = Buffer.from(
-    JSON.stringify({ ...user, exp: Math.floor(Date.now() / 1000) + sessionMaxAge })
+    JSON.stringify({
+      ...user,
+      sid: user.sid ?? crypto.randomUUID(),
+      exp: Math.floor(Date.now() / 1000) + sessionMaxAge,
+    })
   ).toString("base64url");
   return `${payload}.${sign(payload)}`;
 }
@@ -44,6 +50,7 @@ export function verifySessionToken(token: string | undefined | null): SessionUse
       email: String(data.email),
       name: String(data.name ?? ""),
       picture: data.picture ? String(data.picture) : null,
+      sid: data.sid ? String(data.sid) : undefined,
     };
   } catch {
     return null;

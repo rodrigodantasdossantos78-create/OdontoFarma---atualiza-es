@@ -11,6 +11,7 @@ import {
   lerAceiteLocal,
   registrarAceite,
   sincronizarAceiteLocal,
+  marcarConsentimentoResolvido,
 } from "@/lib/legal";
 
 /**
@@ -34,6 +35,7 @@ export function ConsentGate() {
     if (!user) {
       setPrecisaAceitar(false);
       setVerificando(false);
+      marcarConsentimentoResolvido();
       return;
     }
     let cancelado = false;
@@ -85,6 +87,11 @@ export function ConsentGate() {
       cancelado = true;
     };
   }, [user, loading]);
+
+  // Onboarding e tour só começam depois desta tela resolvida.
+  useEffect(() => {
+    if (!verificando && !precisaAceitar) marcarConsentimentoResolvido();
+  }, [verificando, precisaAceitar]);
 
   async function aceitar() {
     setSalvando(true);

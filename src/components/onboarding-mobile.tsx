@@ -21,6 +21,8 @@ import {
   type MobileOnboardingAnswers,
 } from "@/lib/onboarding";
 import type { Pergunta } from "@/lib/onboarding-data";
+import { aguardarConsentimento } from "@/lib/legal";
+import { travarRolagem } from "@/lib/scroll-lock";
 
 const BLUE_CARD = "#0072CE";
 const BLUE_DEEP = "#005BA3";
@@ -233,7 +235,10 @@ export function OnboardingMobile() {
 
     // Primeira vez neste aparelho: pode já ter respondido/pulado em outro
     // aparelho. O Supabase decide; o localStorage local é só reserva.
+    let cancelarConsentimento: (() => void) | undefined;
     if (!lerOnboardingMobile()) {
+      // Privacidade, termos e cookies primeiro; onboarding só depois.
+      cancelarConsentimento = aguardarConsentimento(() => {
       timer = window.setTimeout(async () => {
         if (!window.matchMedia("(max-width: 767px)").matches) return;
         const remoto = await carregarOnboardingMobileDoSupabase();
@@ -244,10 +249,12 @@ export function OnboardingMobile() {
         }
         if (!cancelled) setVisible(true);
       }, 500);
+      });
     }
     window.addEventListener(ONBOARDING_MOBILE_EVENT, abrir);
     return () => {
       cancelled = true;
+      cancelarConsentimento?.();
       if (timer) window.clearTimeout(timer);
       window.removeEventListener(ONBOARDING_MOBILE_EVENT, abrir);
     };
@@ -255,13 +262,9 @@ export function OnboardingMobile() {
 
   useEffect(() => {
     if (!visible) return;
-    const el = document.body;
-    const prev = el.style.overflow;
-    el.style.overflow = "hidden";
+    const liberar = travarRolagem();
     scrollRef.current?.scrollTo({ top: 0 });
-    return () => {
-      el.style.overflow = prev;
-    };
+    return liberar;
   }, [visible, step]);
 
   if (!visible) return null;

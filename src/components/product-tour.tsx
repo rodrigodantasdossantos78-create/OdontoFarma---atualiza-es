@@ -10,6 +10,8 @@ import {
   ONBOARDING_MOBILE_DONE_EVENT,
   ONBOARDING_MOBILE_KEY,
 } from "@/lib/onboarding";
+import { aguardarConsentimento } from "@/lib/legal";
+import { travarRolagem } from "@/lib/scroll-lock";
 
 export const TOUR_KEY = "odontofarma:tour:v1";
 export const TOUR_EVENT = "odontofarma:tour";
@@ -126,9 +128,12 @@ export function ProductTour() {
   // Abre o tour quando o onboarding termina, ou pelo botão "Rever tutorial".
   useEffect(() => {
     const iniciar = () => {
-      setMovel(ehMovel());
-      setIndice(0);
-      setAtivo(true);
+      // Tour só depois de privacidade, termos e cookies resolvidos.
+      aguardarConsentimento(() => {
+        setMovel(ehMovel());
+        setIndice(0);
+        setAtivo(true);
+      });
     };
     window.addEventListener(TOUR_EVENT, iniciar);
     window.addEventListener(ONBOARDING_DONE_EVENT, iniciar);
@@ -183,11 +188,7 @@ export function ProductTour() {
   // Fecha o menu lateral do celular ao sair do tour.
   useEffect(() => {
     if (!ativo) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
+    return travarRolagem();
   }, [ativo]);
 
   useEffect(() => {

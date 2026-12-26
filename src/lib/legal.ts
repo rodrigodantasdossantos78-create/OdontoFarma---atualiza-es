@@ -128,3 +128,43 @@ export async function sincronizarAceiteLocal(): Promise<boolean> {
 export async function registrarAceites(): Promise<boolean> {
   return (await registrarAceite()).ok;
 }
+
+export const CONSENTIMENTO_RESOLVIDO_KEY = "odontofarma:consentimento-resolvido";
+
+/** Marca que a tela de privacidade/termos/cookies já foi resolvida
+ *  (aceite atual confirmado ou aceite recém-feito) e avisa quem espera. */
+export function marcarConsentimentoResolvido() {
+  try {
+    window.sessionStorage.setItem(CONSENTIMENTO_RESOLVIDO_KEY, "1");
+  } catch {
+    // armazenamento indisponível: o evento abaixo ainda avisa
+  }
+  window.dispatchEvent(new Event(ACEITE_EVENT));
+}
+
+export function consentimentoResolvido(): boolean {
+  if (aceiteEstaAtual(lerAceiteLocal()?.aceites)) return true;
+  try {
+    return window.sessionStorage.getItem(CONSENTIMENTO_RESOLVIDO_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Executa o callback só depois que privacidade, termos e cookies forem
+ * resolvidos. Usado para o onboarding e o tour nunca aparecerem antes
+ * da tela de aceite. Retorna função para cancelar a espera.
+ */
+export function aguardarConsentimento(callback: () => void): () => void {
+  if (consentimentoResolvido()) {
+    callback();
+    return () => {};
+  }
+  const aoResolver = () => {
+    window.removeEventListener(ACEITE_EVENT, aoResolver);
+    callback();
+  };
+  window.addEventListener(ACEITE_EVENT, aoResolver);
+  return () => window.removeEventListener(ACEITE_EVENT, aoResolver);
+}

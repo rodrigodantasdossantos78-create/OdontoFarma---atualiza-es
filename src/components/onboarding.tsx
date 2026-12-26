@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { ONBOARDING_DESKTOP_KEY, ONBOARDING_DONE_EVENT } from "@/lib/onboarding";
+import { aguardarConsentimento } from "@/lib/legal";
 
 const STORAGE_KEY = ONBOARDING_DESKTOP_KEY;
 export const ONBOARDING_EVENT = "odontofarma:onboarding";
@@ -106,8 +107,15 @@ export function Onboarding() {
     if (isMobileViewport()) return;
     try {
       if (!window.localStorage.getItem(STORAGE_KEY)) {
-        const timer = window.setTimeout(() => setAberto(true), 500);
-        return () => window.clearTimeout(timer);
+        // Privacidade, termos e cookies primeiro; onboarding só depois.
+        let timer: number | undefined;
+        const cancelar = aguardarConsentimento(() => {
+          timer = window.setTimeout(() => setAberto(true), 500);
+        });
+        return () => {
+          cancelar();
+          if (timer) window.clearTimeout(timer);
+        };
       }
     } catch {
       // sem acesso ao localStorage: não abre automaticamente

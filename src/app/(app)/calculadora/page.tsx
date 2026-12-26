@@ -8,6 +8,7 @@ import {
   descreverLimiteVasoconstrictor,
   fmtNumero,
   pesagemDesatualizada,
+  usoDoTetoDiario,
   usoRealAnestesico,
   validarDataPesagem,
   validarParametros,
@@ -101,6 +102,8 @@ export default function CalculadoraPage() {
   // produto/apresentação ou editar alergias/condições/em uso/dose muda
   // a assinatura e a confirmação cai sozinha.
   const [assinaturaConfirmada, setAssinaturaConfirmada] = useState<string | null>(null);
+  // "Salvo" só depois que o servidor confirma: salvando → salvo/erro.
+  const [salvamento, setSalvamento] = useState<"salvando" | "salvo" | "erro" | null>(null);
 
   // Corrigiu qualquer campo do fluxo, o banner de erro some na hora
   // (sem esperar tocar em Continuar de novo).
@@ -194,6 +197,30 @@ export default function CalculadoraPage() {
       ? (doseNumero * pesoNumero) / apresentacao.concentracaoMgMl
       : 0;
 
+  // Dose ao vivo: percentual do teto diário enquanto digita (medicamento).
+  const usoTetoAoVivo =
+    !anestesico && med && !profilaxia
+      ? usoDoTetoDiario({
+          medicamento: med,
+          pesoKg: pesoNumero,
+          doseMgKg: doseNumero,
+          dosesPorDia: Number(dosesPorDia) || 0,
+        })
+      : null;
+  const duracaoNumero = Number(duracao) || 0;
+  const antibioticoLongo =
+    !anestesico && med?.categoria === "Antibióticos" && !profilaxia &&
+    med.regime !== "azitromicina" && duracaoNumero > 7;
+  // Anestésico ao vivo: tubetes previstos sobre o limite do procedimento.
+  const percentualTubetesPrevistos =
+    anestesico && limiteAnestesico && tubetesProcedimentoNumero > 0
+      ? Math.round(
+          ((tubetesProcedimentoNumero * (apresentacao?.concentracaoMgMl ?? 0) * 1.8) /
+            limiteAnestesico.mgMaximo) *
+            100
+        )
+      : null;
+
   const pesoDesatualizado = useMemo(() => pesagemDesatualizada(dataPesagem), [dataPesagem]);
   const pesoBloqueado = pesoDesatualizado && !pesoConfirmado;
 
@@ -204,6 +231,25 @@ export default function CalculadoraPage() {
   const bloqueiosSeguranca = avaliacaoMed?.bloqueios.map((b) => b.mensagem) ?? [];
   const alertasSeguranca = avaliacaoMed?.alertas.map((a) => a.mensagem) ?? [];
   const alergiaCritica = bloqueiosSeguranca.length > 0;
+  const usoTetoResultado =
+    resultado && med && !anestesico && !profilaxia
+      ? usoDoTetoDiario({
+          medicamento: med,
+          pesoKg: pesoNumero,
+          doseMgKg: resultado.doseMgKg,
+          dosesPorDia: resultado.dosesPorDia,
+        })
+      : null;
+  // Selo honesto: verde só sem nenhum alerta (resultado, volume alto,
+  // pesagem antiga, segurança confirmada ou dose perto do teto).
+  const resultadoComAlerta =
+    !!resultado &&
+    (!resultado.dentroDoLimite ||
+      resultado.alertas.length > 0 ||
+      volumeAlto ||
+      pesoDesatualizado ||
+      alertasSeguranca.length > 0 ||
+      (!!usoTetoResultado?.pertoDoTeto && med?.regime !== "azitromicina"));
   // Badge pré-calculado de cada cartão da etapa Produto.
   const avaliacoesProduto = useMemo(() => {
     const mapa = new Map<string, ReturnType<typeof avaliarProduto>>();
@@ -333,6 +379,7 @@ export default function CalculadoraPage() {
           ...(resultado.gotasPorDose ? [`Gotas por dose: cerca de ${resultado.gotasPorDose}`] : []),
           ...(resultado.comprimidosPorDose ? [`Comprimidos por dose: ${fmtNumero(resultado.comprimidosPorDose)}`] : []),
           ...(resultado.frascosEstimados ? [`Embalagens estimadas: ${resultado.frascosEstimados}`] : []),
+          ...(resultado.alertas.length ? ["Alertas:", ...resultado.alertas.map((a) => `- ${a}`)] : []),
         ].join("\n");
     await navigator.clipboard.writeText(texto);
     toast.success("Resultado copiado.");
@@ -365,12 +412,14 @@ export default function CalculadoraPage() {
     setBuscaProduto("");
     setErroEtapa(null);
     setResultado(null);
+    setSalvamento(null);
     setErros([]);
   }
 
   function handleCalcular() {
     setErros([]);
     setResultado(null);
+    setSalvamento(null);
     const erroDataPesagem = validarDataPesagem(dataPesagem);
     if (erroDataPesagem) {
       setErroPesagem(erroDataPesagem);
@@ -422,6 +471,8 @@ export default function CalculadoraPage() {
       duracaoDias: dias,
       profilaxiaEndocardite: profilaxia,
       riscoCardiovascular: riscoCardio,
+      dataPesagem,
+      alertasAdicionais: alertasSeguranca,
     };
     const errosValidacao = validarParametros(params);
     if (anestesico && limiteAnestesico && Number(tubetesProcedimento) > limiteAnestesico.tubetes) {
@@ -440,9 +491,10 @@ export default function CalculadoraPage() {
       const r = calcularDose(params);
       setResultado(r);
       setEtapa(3);
+      setSalvamento("salvando");
       saveCalculo({
         id: makeCalculoId(),
-        criadoEm: new Date().toLocaleDateString("pt-BR"),
+        criadoEm: new Date().toISOString(),
         crianca: { nome: nome.trim(), idadeMeses, pesoKg: Number(peso) },
         medicamentoId: med.id,
         apresentacaoId: apId,
@@ -451,8 +503,14 @@ export default function CalculadoraPage() {
         duracaoDias: dias,
         resultado: r,
       })
-        .then(() => toast.success("Cálculo realizado e salvo no histórico."))
-        .catch(() => toast.error("Cálculo realizado, mas não foi possível salvar no histórico."));
+        .then(() => {
+          setSalvamento("salvo");
+          toast.success("Cálculo realizado e salvo no histórico.");
+        })
+        .catch(() => {
+          setSalvamento("erro");
+          toast.error("Cálculo realizado, mas não foi possível salvar no histórico.");
+        });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Erro no cálculo.";
       setErros([msg]);
@@ -1352,14 +1410,107 @@ export default function CalculadoraPage() {
                 </span>
               </div>
             )}
+            {usoTetoAoVivo && (
+              <div
+                className={`rounded-2xl border p-4 ${
+                  usoTetoAoVivo.acimaDoTeto
+                    ? "border-destructive/50 bg-destructive/10"
+                    : usoTetoAoVivo.pertoDoTeto && med?.regime !== "azitromicina"
+                      ? "border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10"
+                      : "border-border/70 bg-muted/30"
+                }`}
+                aria-live="polite"
+              >
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="font-semibold">Dose diária × teto</span>
+                  <span className="tabular-nums font-bold">{usoTetoAoVivo.percentual}% do teto</span>
+                </div>
+                <div
+                  className="mt-2 h-2.5 overflow-hidden rounded-full bg-muted"
+                  role="progressbar"
+                  aria-label="Percentual do teto diário"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.min(100, usoTetoAoVivo.percentual)}
+                >
+                  <div
+                    className={cnBar(usoTetoAoVivo.percentual)}
+                    style={{ width: `${Math.min(100, usoTetoAoVivo.percentual)}%` }}
+                  />
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {fmtNumero(usoTetoAoVivo.mgPorDia)} mg/dia de um teto de{" "}
+                  {fmtNumero(usoTetoAoVivo.tetoMgPorDia)} mg/dia para este peso.
+                  {usoTetoAoVivo.acimaDoTeto
+                    ? " Acima do teto: o cálculo será bloqueado."
+                    : usoTetoAoVivo.pertoDoTeto && med?.regime !== "azitromicina"
+                      ? " Acima de 90% do teto: pouca margem — confira dose, frequência e arredondamentos antes de calcular."
+                      : ""}
+                </p>
+              </div>
+            )}
+            {antibioticoLongo && (
+              <div className="flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  Antibiótico por {duracaoNumero} dias (mais de 7): planeje reavaliar a criança em
+                  48–72 h e o controle da fonte da infecção antes de prolongar o esquema.
+                </span>
+              </div>
+            )}
+            {percentualTubetesPrevistos !== null && (
+              <div
+                className={`rounded-2xl border p-4 ${
+                  percentualTubetesPrevistos > 90
+                    ? "border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10"
+                    : "border-border/70 bg-muted/30"
+                }`}
+                aria-live="polite"
+              >
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="font-semibold">Tubetes previstos × limite</span>
+                  <span className="tabular-nums font-bold">{percentualTubetesPrevistos}% do limite</span>
+                </div>
+                <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className={cnBar(percentualTubetesPrevistos)}
+                    style={{ width: `${Math.min(100, percentualTubetesPrevistos)}%` }}
+                  />
+                </div>
+                {percentualTubetesPrevistos > 90 && percentualTubetesPrevistos <= 100 && (
+                  <p className="mt-2 text-xs text-amber-900 dark:text-amber-200">
+                    Acima de 90% do limite por procedimento: quase sem margem para tubete extra.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         )}
 
         {etapa === 3 && resultado && (
           <div className="flex flex-col gap-5">
             <div className="rounded-3xl border border-primary/25 bg-primary/5 p-5 lg:p-6">
-              <p className="flex items-center gap-2 font-semibold text-primary">
-                <CheckCircle2 className="size-5" /> Cálculo concluído e salvo no histórico
+              <p
+                className={`flex items-center gap-2 font-semibold ${
+                  salvamento === "erro" ? "text-destructive" : "text-primary"
+                }`}
+                aria-live="polite"
+              >
+                {salvamento === "erro" ? (
+                  <>
+                    <AlertTriangle className="size-5" /> Cálculo concluído, mas NÃO foi salvo no
+                    histórico — confira a conexão e refaça para salvar.
+                  </>
+                ) : salvamento === "salvo" ? (
+                  <>
+                    <CheckCircle2 className="size-5" /> Cálculo concluído e salvo no histórico
+                  </>
+                ) : (
+                  <>
+                    <CalculatorIcon className="size-5" /> Cálculo concluído — salvando no
+                    histórico…
+                  </>
+                )}
               </p>
               <p className="mt-2 text-lg">
                 <strong>{nome.trim() || "Paciente"}</strong> · {med?.nome} · {fmtNumero(resultado.mgPorDose)} mg
@@ -1381,15 +1532,21 @@ export default function CalculadoraPage() {
               <CardHeader className="bg-muted/40">
                 <CardTitle className="flex flex-wrap items-center gap-2">
                   Resultado do cálculo
-                  {resultado.dentroDoLimite ? (
-                    <Badge variant="secondary" className="gap-1">
+                  {!resultadoComAlerta ? (
+                    <Badge
+                      variant="secondary"
+                      className="gap-1 bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-200"
+                    >
                       <CheckCircle2 className="size-3" />
-                      Dentro do limite
+                      Dentro do limite, sem alertas
                     </Badge>
                   ) : (
-                    <Badge variant="destructive" className="gap-1">
+                    <Badge
+                      variant="outline"
+                      className="gap-1 border-amber-400 bg-amber-100 text-amber-950 dark:border-amber-500/50 dark:bg-amber-500/15 dark:text-amber-200"
+                    >
                       <AlertTriangle className="size-3" />
-                      Atenção
+                      Atenção — confira os alertas
                     </Badge>
                   )}
                 </CardTitle>
@@ -1475,20 +1632,6 @@ export default function CalculadoraPage() {
                     ))}
                   </div>
                 )}
-                {volumeAlto && (
-                  <div className="mt-4 flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">
-                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                    <span>
-                      <span className="font-semibold text-amber-900 dark:text-amber-100">
-                        Volume por dose alto: {fmtNumero(resultado.mlPorDose)} mL por administração.
-                      </span>{" "}
-                      Confira se há uma apresentação mais concentrada
-                      {apresentacao ? ` do que ${rotuloApresentacao(apresentacao)}` : ""} antes de
-                      prescrever.
-                    </span>
-                  </div>
-                )}
-
                 {anestesico && limiteAnestesico && (
                   <div className="mt-4">
                     <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
@@ -1507,25 +1650,25 @@ export default function CalculadoraPage() {
                   </div>
                 )}
 
-                {!anestesico && med && Number(peso) > 0 && (
+                {!anestesico && usoTetoResultado && (
                   <div className="mt-4">
                     <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
-                      <span>Uso da dose máxima diária</span>
-                      <span className="tabular-nums">
-                        {Math.round((resultado.mgPorDia / (med.doseMaxMgKgPorDia * Number(peso))) * 100)}%
-                      </span>
+                      <span>Uso do teto diário</span>
+                      <span className="tabular-nums">{usoTetoResultado.percentual}% do teto</span>
                     </div>
                     <div className="h-2 overflow-hidden rounded-full bg-muted">
                       <div
-                        className="h-full rounded-full bg-primary transition-all duration-500"
-                        style={{
-                          width: `${Math.min(
-                            100,
-                            (resultado.mgPorDia / (med.doseMaxMgKgPorDia * Number(peso))) * 100
-                          )}%`,
-                        }}
+                        className={cnBar(usoTetoResultado.percentual)}
+                        style={{ width: `${Math.min(100, usoTetoResultado.percentual)}%` }}
                       />
                     </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {fmtNumero(usoTetoResultado.mgPorDia)} mg/dia de um teto de{" "}
+                      {fmtNumero(usoTetoResultado.tetoMgPorDia)} mg/dia para este peso.
+                      {usoTetoResultado.pertoDoTeto && med?.regime !== "azitromicina"
+                        ? " Acima de 90% do teto: pouca margem para arredondar para cima."
+                        : ""}
+                    </p>
                   </div>
                 )}
 

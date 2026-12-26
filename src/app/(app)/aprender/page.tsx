@@ -21,6 +21,10 @@ import {
   XP_EXPLICACAO,
   carregarLicaoEmAndamento,
   carregarProgresso,
+  carregarProgressoRemoto,
+  enviarProgressoRemoto,
+  mesclarProgressos,
+  progressoTemConteudo,
   etapaLiberada,
   limparLicaoEmAndamento,
   salvarLicaoEmAndamento,
@@ -122,10 +126,41 @@ export default function AprenderPage() {
     explicacao: boolean;
   }>(null);
   const [querSair, setQuerSair] = useState<null | { frase: string; destino?: string }>(null);
+  // Progresso mais recente e fila de envio à conta: envios em sequência,
+  // nunca em paralelo, para um PUT antigo não sobrescrever um novo.
+  const progressoRef = useRef<ProgressoTrilha>(PROGRESSO_VAZIO);
+  const filaEnvioRef = useRef<Promise<boolean>>(Promise.resolve(true));
+  const sincronizarComConta = useCallback((p: ProgressoTrilha) => {
+    filaEnvioRef.current = filaEnvioRef.current.then(() => enviarProgressoRemoto(p));
+    return filaEnvioRef.current;
+  }, []);
 
   useEffect(() => {
     const progressoSalvo = carregarProgresso();
+    progressoRef.current = progressoSalvo;
     setProgresso(progressoSalvo);
+
+    // Progresso da conta: mescla com o do aparelho sem perder nada dos
+    // dois lados e devolve o resultado mesclado. Sem a tabela no Supabase
+    // (migration pendente) ou sem rede, fica só no aparelho, sem quebrar.
+    let cancelado = false;
+    void (async () => {
+      const remoto = await carregarProgressoRemoto();
+      if (cancelado || remoto.indisponivel) return;
+      const atual = progressoRef.current;
+      if (!remoto.progresso) {
+        // Primeira vez na conta: sobe o que já existia neste aparelho.
+        if (progressoTemConteudo(atual)) void sincronizarComConta(atual);
+        return;
+      }
+      const mesclado = mesclarProgressos(atual, remoto.progresso);
+      progressoRef.current = mesclado;
+      setProgresso(mesclado);
+      salvarProgresso(mesclado);
+      if (JSON.stringify(mesclado) !== JSON.stringify(remoto.progresso)) {
+        void sincronizarComConta(mesclado);
+      }
+    })();
 
     // Recarregar a página não sai da lição: restaura etapa, página/exercício,
     // resposta, feedback e acertos (XP parcial) exatamente como estavam.
@@ -145,7 +180,10 @@ export default function AprenderPage() {
       }
     }
     setCarregado(true);
-  }, []);
+    return () => {
+      cancelado = true;
+    };
+  }, [sincronizarComConta]);
 
   // Salva cada mudança da lição aberta. Antes de `carregado`, o estado ainda
   // é o inicial e não pode apagar a lição que será restaurada.
@@ -165,10 +203,16 @@ export default function AprenderPage() {
     });
   }, [acertos, carregado, concluida, etapaAtual, indice, respostaTexto, selecionada, verificado]);
 
-  const persistir = useCallback((p: ProgressoTrilha) => {
-    setProgresso(p);
-    salvarProgresso(p);
-  }, []);
+  const persistir = useCallback(
+    (p: ProgressoTrilha) => {
+      progressoRef.current = p;
+      setProgresso(p);
+      salvarProgresso(p);
+      // Salva também na conta (outro aparelho continua de onde parou).
+      void sincronizarComConta(p);
+    },
+    [sincronizarComConta]
+  );
 
   const totalConcluidas = ETAPAS.filter((e) => progresso.concluidas[e.id]).length;
   const exercicio =

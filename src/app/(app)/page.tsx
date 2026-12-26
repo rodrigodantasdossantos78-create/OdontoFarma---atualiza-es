@@ -11,6 +11,8 @@ import {
   History,
   Activity,
   ShieldAlert,
+  AlertTriangle,
+  RotateCcw,
   ArrowRight,
   Stethoscope,
 } from "lucide-react";
@@ -19,23 +21,59 @@ import { loadCalculos, subscribeStorage } from "@/lib/storage";
 import type { CalculoSalvo } from "@/lib/types";
 import { medicamentos } from "@/lib/medicamentos";
 import { fmtNumero } from "@/lib/calculos";
+import { formatarDataHoraLocal } from "@/lib/datas";
 
 export default function DashboardPage() {
   const [calculos, setCalculos] = useState<CalculoSalvo[]>([]);
   // Só o primeiro carregamento mostra skeleton; recargas seguintes
   // (subscribeStorage) atualizam sem piscar a tela.
   const [carregando, setCarregando] = useState(true);
+  // Erro de carregamento não é "nenhum cálculo": estados separados, com
+  // botão para tentar de novo sem recarregar a página.
+  const [erro, setErro] = useState(false);
+  const [tentando, setTentando] = useState(false);
+
+  const [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
     const carregar = () => {
       loadCalculos()
-        .then(setCalculos)
-        .catch(() => setCalculos([]))
-        .finally(() => setCarregando(false));
+        .then((lista) => {
+          setCalculos(lista);
+          setErro(false);
+        })
+        .catch(() => setErro(true))
+        .finally(() => {
+          setCarregando(false);
+          setTentando(false);
+        });
     };
     carregar();
     return subscribeStorage(carregar);
-  }, []);
+  }, [tentativa]);
+
+  const tentarDeNovo = () => {
+    setTentando(true);
+    setTentativa((t) => t + 1);
+  };
+
+  const blocoErro = (
+    <div
+      role="alert"
+      className="flex flex-col items-center justify-center rounded-2xl border border-destructive/40 bg-destructive/5 p-8 text-center"
+    >
+      <AlertTriangle className="mb-3 size-8 text-destructive" />
+      <p className="text-sm font-medium">Não foi possível carregar seus cálculos</p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Isso não quer dizer que não há cálculos salvos — a busca falhou. Confira a conexão e
+        tente de novo.
+      </p>
+      <Button type="button" variant="outline" size="sm" className="mt-4" onClick={tentarDeNovo} disabled={tentando}>
+        <RotateCcw data-icon="inline-start" />
+        {tentando ? "Tentando…" : "Tentar de novo"}
+      </Button>
+    </div>
+  );
 
   const stats = useMemo(() => {
     const nomesCalculo = new Set(calculos.map((c) => c.crianca.nome.trim().toLowerCase()).filter(Boolean));
@@ -86,7 +124,7 @@ export default function DashboardPage() {
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          { title: "Cálculos realizados", value: stats.calculos, description: "salvos na sua conta", icon: Activity, carregando },
+          { title: "Cálculos realizados", value: erro ? "—" : stats.calculos, description: erro ? "não foi possível carregar" : "salvos na sua conta", icon: Activity, carregando },
           { title: "Medicamentos", value: stats.medicamentos, description: "no catálogo de referência", icon: Pill, carregando: false },
         ].map((item) => {
           const Icon = item.icon;
@@ -120,7 +158,7 @@ export default function DashboardPage() {
             {carregando ? (
               <Skeleton className="h-5 w-8 rounded-full" aria-label="Carregando" />
             ) : (
-              <Badge variant="secondary">{calculos.length}</Badge>
+              <Badge variant="secondary">{erro ? "—" : calculos.length}</Badge>
             )}
           </CardHeader>
           <CardContent aria-busy={carregando}>
@@ -136,6 +174,8 @@ export default function DashboardPage() {
                   </li>
                 ))}
               </ul>
+            ) : erro ? (
+              blocoErro
             ) : recentes.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border p-8 text-center">
                 <Stethoscope className="mb-3 size-8 text-muted-foreground" />
@@ -153,7 +193,7 @@ export default function DashboardPage() {
                         {fmtNumero(c.resultado.mgPorDose)} mg/dose
                       </p>
                     </div>
-                    <span className="shrink-0 text-xs text-muted-foreground">{c.criadoEm}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{formatarDataHoraLocal(c.criadoEm)}</span>
                   </li>
                 ))}
                 {calculos.length > 4 && (
@@ -191,6 +231,8 @@ export default function DashboardPage() {
                   </li>
                 ))}
               </ul>
+            ) : erro ? (
+              blocoErro
             ) : maisConsultados.length === 0 ? (
               <p className="text-sm text-muted-foreground">Sem dados suficientes.</p>
             ) : (

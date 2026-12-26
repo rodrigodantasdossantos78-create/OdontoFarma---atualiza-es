@@ -19,7 +19,9 @@ interface CalculoRow {
 function mapCalculo(row: CalculoRow): CalculoSalvo {
   return {
     id: String(row.id),
-    criadoEm: row.created_at ? new Date(row.created_at).toLocaleDateString("pt-BR") : "",
+    // ISO cru (UTC): quem formata é o aparelho de quem lê, no fuso dele e
+    // com hora. Formatar aqui (servidor em UTC) mostrava o dia errado.
+    criadoEm: row.created_at ?? "",
     crianca: {
       nome: String(row.crianca_nome ?? ""),
       idadeMeses: Number(row.idade_meses ?? 0),

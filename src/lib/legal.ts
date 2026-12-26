@@ -1,6 +1,6 @@
 "use client";
 
-export const PRIVACIDADE_VERSAO = "1.0";
+export const PRIVACIDADE_VERSAO = "1.1";
 export const TERMOS_VERSAO = "1.0";
 export const COOKIES_VERSAO = "1.0";
 

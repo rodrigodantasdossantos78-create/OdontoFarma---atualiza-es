@@ -598,24 +598,132 @@ export const PROGRESSO_VAZIO: ProgressoTrilha = {
 // trilha anterior (v1) é descartado com segurança, sem quebrar a tela.
 const CHAVE_PROGRESSO = "odontofarma:trilha:v2";
 
+const numeroSeguro = (valor: unknown, maximo: number): number =>
+  typeof valor === "number" && Number.isFinite(valor)
+    ? Math.min(maximo, Math.max(0, Math.round(valor)))
+    : 0;
+
+/**
+ * Valida um progresso vindo do aparelho ou da conta (Supabase): só etapas
+ * que existem na trilha atual, números sãos, XP recalculado a partir das
+ * etapas concluídas. Dado incompatível vira progresso vazio, sem quebrar.
+ */
+export function normalizarProgresso(bruto: unknown): ProgressoTrilha {
+  if (!bruto || typeof bruto !== "object" || Array.isArray(bruto)) return PROGRESSO_VAZIO;
+  const parsed = bruto as Partial<ProgressoTrilha>;
+  const idsValidos = new Set(ETAPAS.map((e) => e.id));
+  const concluidas: ProgressoTrilha["concluidas"] = {};
+  if (parsed.concluidas && typeof parsed.concluidas === "object") {
+    for (const [id, registro] of Object.entries(parsed.concluidas)) {
+      if (!idsValidos.has(id) || !registro || typeof registro !== "object") continue;
+      const r = registro as Partial<ProgressoTrilha["concluidas"][string]>;
+      concluidas[id] = {
+        acertos: numeroSeguro(r.acertos, 100),
+        total: numeroSeguro(r.total, 100),
+        xp: numeroSeguro(r.xp, 1000),
+        em: typeof r.em === "string" ? r.em.slice(0, 32) : "",
+      };
+    }
+  }
+  const xpEtapas = Object.values(concluidas).reduce((soma, r) => soma + r.xp, 0);
+  return {
+    // XP nunca é menor que a soma das etapas nem inventa XP sem etapa.
+    xp: xpEtapas > 0 ? xpEtapas : numeroSeguro(parsed.xp, 100000),
+    concluidas,
+    ultimaFrase: typeof parsed.ultimaFrase === "string" ? parsed.ultimaFrase : null,
+    ultimaFraseSair: typeof parsed.ultimaFraseSair === "string" ? parsed.ultimaFraseSair : null,
+  };
+}
+
+/**
+ * Junta o progresso do aparelho com o da conta sem perder nada: por etapa
+ * fica o melhor resultado (acertos/XP), e o XP total é a soma das etapas.
+ */
+export function mesclarProgressos(a: ProgressoTrilha, b: ProgressoTrilha): ProgressoTrilha {
+  const concluidas: ProgressoTrilha["concluidas"] = { ...a.concluidas };
+  for (const [id, registro] of Object.entries(b.concluidas)) {
+    const atual = concluidas[id];
+    concluidas[id] = atual
+      ? {
+          acertos: Math.max(atual.acertos, registro.acertos),
+          total: Math.max(atual.total, registro.total),
+          xp: Math.max(atual.xp, registro.xp),
+          em: registro.em > atual.em ? registro.em : atual.em,
+        }
+      : registro;
+  }
+  return normalizarProgresso({
+    xp: Math.max(a.xp, b.xp),
+    concluidas,
+    ultimaFrase: a.ultimaFrase ?? b.ultimaFrase,
+    ultimaFraseSair: a.ultimaFraseSair ?? b.ultimaFraseSair,
+  });
+}
+
+export function progressoTemConteudo(p: ProgressoTrilha): boolean {
+  return p.xp > 0 || Object.keys(p.concluidas).length > 0;
+}
+
 export function carregarProgresso(): ProgressoTrilha {
   if (typeof window === "undefined") return PROGRESSO_VAZIO;
   try {
     const bruto = window.localStorage.getItem(CHAVE_PROGRESSO);
     if (!bruto) return PROGRESSO_VAZIO;
-    const parsed = JSON.parse(bruto) as Partial<ProgressoTrilha>;
-    const idsValidos = new Set(ETAPAS.map((e) => e.id));
-    const concluidas = Object.fromEntries(
-      Object.entries(parsed.concluidas ?? {}).filter(([id]) => idsValidos.has(id))
-    );
-    return {
-      xp: parsed.xp ?? 0,
-      concluidas,
-      ultimaFrase: parsed.ultimaFrase ?? null,
-      ultimaFraseSair: parsed.ultimaFraseSair ?? null,
-    };
+    return normalizarProgresso(JSON.parse(bruto));
   } catch {
     return PROGRESSO_VAZIO;
+  }
+}
+
+/** Apaga progresso e lição em andamento deste aparelho (logout/exclusão). */
+export function limparProgressoLocal() {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(CHAVE_PROGRESSO);
+  } catch {
+    // armazenamento indisponível: nada a limpar
+  }
+  limparLicaoEmAndamento();
+}
+
+export interface ProgressoRemoto {
+  progresso: ProgressoTrilha | null;
+  /** Tabela ainda não criada no Supabase: usar só o aparelho, sem quebrar. */
+  indisponivel: boolean;
+}
+
+/** Progresso salvo na conta. Nunca lança: falha vira reserva do aparelho. */
+export async function carregarProgressoRemoto(): Promise<ProgressoRemoto> {
+  try {
+    const res = await fetch("/api/data/aprender", { cache: "no-store" });
+    if (!res.ok) return { progresso: null, indisponivel: true };
+    const data = (await res.json().catch(() => ({}))) as {
+      progresso?: unknown;
+      indisponivel?: boolean;
+    };
+    if (data.indisponivel) return { progresso: null, indisponivel: true };
+    return {
+      progresso: data.progresso ? normalizarProgresso(data.progresso) : null,
+      indisponivel: false,
+    };
+  } catch {
+    return { progresso: null, indisponivel: true };
+  }
+}
+
+/** Salva o progresso na conta. Nunca lança; false = ficou só no aparelho. */
+export async function enviarProgressoRemoto(p: ProgressoTrilha): Promise<boolean> {
+  try {
+    const res = await fetch("/api/data/aprender", {
+      method: "PUT",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ progresso: p }),
+      keepalive: true,
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
 }
 

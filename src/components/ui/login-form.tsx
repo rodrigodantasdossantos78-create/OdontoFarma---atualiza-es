@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useAuth } from "@/components/auth-provider";
 import { InstallAppButton } from "@/components/install-app";
+import { fundoLoginDeveAnimar } from "@/lib/fundo-login";
 
 // Vertex shader source code
 const vertexSmokeySource = `
@@ -77,8 +78,6 @@ export function SmokeyBackground({
   className = "",
 }: SmokeyBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
-  const [isHovering, setIsHovering] = useState(false);
 
   const hexToRgb = (hex: string): [number, number, number] => {
     const r = parseInt(hex.substring(1, 3), 16) / 255;
@@ -144,55 +143,114 @@ export function SmokeyBackground({
     const iMouseLocation = gl.getUniformLocation(program, "iMouse");
     const uColorLocation = gl.getUniformLocation(program, "u_color");
 
-    const startTime = Date.now();
     const [r, g, b] = hexToRgb(color);
     gl.uniform3f(uColorLocation, r, g, b);
 
-    const render = () => {
-      const width = canvas.clientWidth;
-      const height = canvas.clientHeight;
-      canvas.width = width;
-      canvas.height = height;
-      gl.viewport(0, 0, width, height);
+    // Mouse em ref (sem estado): mover o mouse não recria o efeito nem
+    // empilha loops de animação. Existe um loop só, guardado em rafId.
+    const mouse = { x: -1, y: -1, dentro: false };
+    const movimentoReduzido = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let rafId: number | null = null;
+    let tempoAcumulado = 0;
+    let ultimoQuadro: number | null = null;
 
-      const currentTime = (Date.now() - startTime) / 1000;
-
+    const desenhar = (tempoSegundos: number) => {
+      // Resolução limitada (sem retina): fundo borrado não precisa de
+      // canvas em resolução cheia, e o canvas só muda de tamanho quando
+      // a janela muda — não a cada quadro.
+      const escala = Math.min(window.devicePixelRatio || 1, 1);
+      const width = Math.max(1, Math.round(canvas.clientWidth * escala));
+      const height = Math.max(1, Math.round(canvas.clientHeight * escala));
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+        gl.viewport(0, 0, width, height);
+      }
       gl.uniform2f(iResolutionLocation, width, height);
-      gl.uniform1f(iTimeLocation, currentTime);
+      gl.uniform1f(iTimeLocation, tempoSegundos);
       gl.uniform2f(
         iMouseLocation,
-        isHovering ? mousePosition.x : width / 2,
-        isHovering ? height - mousePosition.y : height / 2
+        mouse.dentro ? mouse.x * escala : width / 2,
+        mouse.dentro ? height - mouse.y * escala : height / 2
       );
-
       gl.drawArrays(gl.TRIANGLES, 0, 6);
-      requestAnimationFrame(render);
+    };
+
+    const quadro = (agora: number) => {
+      rafId = null;
+      if (ultimoQuadro !== null) tempoAcumulado += (agora - ultimoQuadro) / 1000;
+      ultimoQuadro = agora;
+      desenhar(tempoAcumulado);
+      agendar();
+    };
+
+    const agendar = () => {
+      if (rafId !== null) return; // já há um loop: nunca empilha outro
+      if (
+        !fundoLoginDeveAnimar({
+          abaOculta: document.hidden,
+          movimentoReduzido: movimentoReduzido.matches,
+        })
+      ) {
+        return;
+      }
+      rafId = requestAnimationFrame(quadro);
+    };
+
+    const parar = () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rafId = null;
+      ultimoQuadro = null; // pausa não vira salto de tempo ao voltar
+    };
+
+    const aoMudarVisibilidade = () => {
+      if (document.hidden) parar();
+      else agendar();
+    };
+    const aoMudarMovimento = () => {
+      parar();
+      if (movimentoReduzido.matches) {
+        desenhar(tempoAcumulado); // um quadro parado, sem animar
+      } else {
+        agendar();
+      }
     };
 
     const handleMouseMove = (event: MouseEvent) => {
       const rect = canvas.getBoundingClientRect();
-      setMousePosition({ x: event.clientX - rect.left, y: event.clientY - rect.top });
+      mouse.x = event.clientX - rect.left;
+      mouse.y = event.clientY - rect.top;
+      mouse.dentro = true;
     };
-    const handleMouseEnter = () => setIsHovering(true);
-    const handleMouseLeave = () => setIsHovering(false);
+    const handleMouseLeave = () => {
+      mouse.dentro = false;
+    };
 
     canvas.addEventListener("mousemove", handleMouseMove);
-    canvas.addEventListener("mouseenter", handleMouseEnter);
     canvas.addEventListener("mouseleave", handleMouseLeave);
+    document.addEventListener("visibilitychange", aoMudarVisibilidade);
+    movimentoReduzido.addEventListener("change", aoMudarMovimento);
 
-    render();
+    if (movimentoReduzido.matches) desenhar(0);
+    else agendar();
 
     return () => {
+      parar();
       canvas.removeEventListener("mousemove", handleMouseMove);
-      canvas.removeEventListener("mouseenter", handleMouseEnter);
       canvas.removeEventListener("mouseleave", handleMouseLeave);
+      document.removeEventListener("visibilitychange", aoMudarVisibilidade);
+      movimentoReduzido.removeEventListener("change", aoMudarMovimento);
+      gl.deleteBuffer(positionBuffer);
+      gl.deleteProgram(program);
+      gl.deleteShader(vertexShader);
+      gl.deleteShader(fragmentShader);
     };
-  }, [isHovering, mousePosition, color]);
+  }, [color]);
 
   const finalBlurClass = blurClassMap[backdropBlurAmount as BlurSize] || blurClassMap["sm"];
 
   return (
-    <div className={`absolute inset-0 w-full h-full overflow-hidden ${className}`}>
+    <div className={`absolute inset-0 w-full h-full overflow-hidden ${className}`} aria-hidden="true">
       <canvas ref={canvasRef} className="w-full h-full" />
       <div className={`absolute inset-0 ${finalBlurClass}`} />
     </div>

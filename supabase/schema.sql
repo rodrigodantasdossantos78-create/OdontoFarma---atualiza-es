@@ -121,3 +121,12 @@ create index if not exists sessoes_acesso_user_id_idx
   on public.sessoes_acesso (user_id, ultimo_acesso_em desc);
 
 alter table public.sessoes_acesso enable row level security;
+
+create table if not exists public.aprender_progresso (
+  user_id text primary key,
+  progresso jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.aprender_progresso enable row level security;

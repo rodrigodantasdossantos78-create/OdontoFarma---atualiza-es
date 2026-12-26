@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { limparDadosLocaisDaConta } from "@/lib/limpeza-local";
 
 export interface AuthUser {
   id: string;
@@ -66,6 +67,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    // Progresso do Aprender, aceite e onboarding locais são da conta que
+    // está saindo: limpa para a próxima conta neste aparelho começar do zero
+    // (o que está salvo na conta volta ao entrar de novo).
+    limparDadosLocaisDaConta();
     setUser(null);
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     window.location.href = "/";

@@ -11,6 +11,7 @@ const TABELAS_DO_USUARIO = [
   "onboarding_respostas",
   "aceites",
   "sessoes_acesso",
+  "aprender_progresso",
 ] as const;
 
 /** Tabela ainda não criada no Supabase: nada para apagar nela. */

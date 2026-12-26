@@ -20,7 +20,8 @@ import { loadCalculos, subscribeStorage, removeCalculo } from "@/lib/storage";
 import type { CalculoSalvo } from "@/lib/types";
 import { medicamentos } from "@/lib/medicamentos";
 import { descreverLimiteVasoconstrictor, fmtNumero } from "@/lib/calculos";
-import { Trash2, Eye, History as HistoryIcon, Search } from "lucide-react";
+import { Trash2, Eye, History as HistoryIcon, Search, AlertTriangle, RotateCcw } from "lucide-react";
+import { diaLocalISO, formatarDataHoraLocal } from "@/lib/datas";
 
 export default function HistoricoPage() {
   const [busca, setBusca] = useState("");
@@ -30,20 +31,37 @@ export default function HistoricoPage() {
   // Só o primeiro carregamento mostra skeleton; recargas seguintes
   // (subscribeStorage, ex.: após excluir) atualizam sem piscar a tela.
   const [carregando, setCarregando] = useState(true);
+  // Erro de carregamento não é histórico vazio: estado separado, com
+  // botão para tentar de novo sem recarregar a página.
+  const [erro, setErro] = useState(false);
+  const [tentando, setTentando] = useState(false);
   // Exclusão só acontece após confirmação no diálogo.
   const [paraExcluir, setParaExcluir] = useState<CalculoSalvo | null>(null);
   const [excluindo, setExcluindo] = useState(false);
 
+  const [tentativa, setTentativa] = useState(0);
+
   useEffect(() => {
     const carregar = () => {
       loadCalculos()
-        .then(setCalculos)
-        .catch(() => setCalculos([]))
-        .finally(() => setCarregando(false));
+        .then((lista) => {
+          setCalculos(lista);
+          setErro(false);
+        })
+        .catch(() => setErro(true))
+        .finally(() => {
+          setCarregando(false);
+          setTentando(false);
+        });
     };
     carregar();
     return subscribeStorage(carregar);
-  }, []);
+  }, [tentativa]);
+
+  const tentarDeNovo = () => {
+    setTentando(true);
+    setTentativa((t) => t + 1);
+  };
 
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase();
@@ -53,16 +71,10 @@ export default function HistoricoPage() {
         !termo ||
         c.crianca.nome.toLowerCase().includes(termo) ||
         nomeMed.toLowerCase().includes(termo);
-      const okData = !data || c.criadoEm === formatarData(data);
+      const okData = !data || diaLocalISO(c.criadoEm) === data;
       return okBusca && okData;
     });
   }, [calculos, busca, data]);
-
-  function formatarData(iso: string) {
-    const [y, m, d] = iso.split("-");
-    if (!y || !m || !d) return iso;
-    return `${d}/${m}/${y}`;
-  }
 
   async function confirmarExclusao() {
     if (!paraExcluir || excluindo) return;
@@ -92,7 +104,7 @@ export default function HistoricoPage() {
         {carregando ? (
           <Skeleton className="h-5 w-24 rounded-full" aria-label="Carregando registros" />
         ) : (
-          <Badge variant="secondary">{filtrados.length} registros</Badge>
+          <Badge variant="secondary">{erro ? "—" : filtrados.length} registros</Badge>
         )}
       </div>
 
@@ -134,6 +146,22 @@ export default function HistoricoPage() {
                 </li>
               ))}
             </ul>
+          ) : erro ? (
+            <div
+              role="alert"
+              className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-destructive/40 bg-destructive/5 p-10 text-center"
+            >
+              <AlertTriangle className="mb-3 size-9 text-destructive" />
+              <p className="font-semibold">Não foi possível carregar o histórico</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Isso não quer dizer que o histórico está vazio — a busca falhou. Confira a
+                conexão e tente de novo.
+              </p>
+              <Button type="button" variant="outline" className="mt-4" onClick={tentarDeNovo} disabled={tentando}>
+                <RotateCcw data-icon="inline-start" />
+                {tentando ? "Tentando…" : "Tentar de novo"}
+              </Button>
+            </div>
           ) : filtrados.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-border p-10 text-center">
               <HistoryIcon className="mb-3 size-9 text-muted-foreground" />
@@ -152,7 +180,7 @@ export default function HistoricoPage() {
                     <div className="min-w-0">
                       <p className="truncate font-semibold">{h.crianca.nome || "Paciente"}</p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {nomeMed} · {fmtNumero(h.resultado.mgPorDose)} mg/dose{h.resultado.comprimidosPorDose ? ` · ${fmtNumero(h.resultado.comprimidosPorDose)} comp/dose` : ` · ${fmtNumero(h.resultado.mlPorDose)} mL/dose`} · {h.criadoEm}
+                        {nomeMed} · {fmtNumero(h.resultado.mgPorDose)} mg/dose{h.resultado.comprimidosPorDose ? ` · ${fmtNumero(h.resultado.comprimidosPorDose)} comp/dose` : ` · ${fmtNumero(h.resultado.mlPorDose)} mL/dose`} · {formatarDataHoraLocal(h.criadoEm)}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -223,7 +251,7 @@ export default function HistoricoPage() {
                   {" · "}
                   {fmtNumero(paraExcluir.resultado.mgPorDose)} mg/dose
                   {" · "}
-                  {paraExcluir.criadoEm}
+                  {formatarDataHoraLocal(paraExcluir.criadoEm)}
                   <br />
                   Depois de excluir, não dá para recuperar.
                 </>

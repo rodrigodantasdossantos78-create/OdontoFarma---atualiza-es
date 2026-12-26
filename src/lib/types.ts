@@ -141,6 +141,7 @@ export interface ResultadoCalculo {
 
 export interface CalculoSalvo {
   id: string;
+  /** Instante ISO (UTC) vindo do servidor; formatar no aparelho (lib/datas). */
   criadoEm: string;
   crianca: DadosCrianca;
   medicamentoId: string;

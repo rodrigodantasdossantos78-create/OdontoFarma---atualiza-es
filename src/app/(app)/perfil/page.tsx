@@ -28,6 +28,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/components/auth-provider";
 import { Badge } from "@/components/ui/badge";
+import { limparDadosLocaisDaConta } from "@/lib/limpeza-local";
+import { formatarDataHoraLocal } from "@/lib/datas";
 
 function normalizar(texto: string) {
   return texto
@@ -51,14 +53,7 @@ interface SessaoAcesso {
   ultimoAcessoEm: string | null;
 }
 
-function formatarDataHora(iso: string | null): string {
-  if (!iso) return "";
-  const data = new Date(iso);
-  if (Number.isNaN(data.getTime())) return "";
-  const dia = data.toLocaleDateString("pt-BR");
-  const hora = data.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-  return `${dia} às ${hora}`;
-}
+const formatarDataHora = formatarDataHoraLocal;
 
 function IconeAparelho({ tipo }: { tipo: string }) {
   const classe = "size-5 shrink-0 text-primary";
@@ -203,19 +198,7 @@ export default function PerfilPage() {
         setExcluindo(false);
         return;
       }
-      try {
-        for (const key of [
-          "odontofarma:onboarding:v1",
-          "odontofarma:onboarding-mobile:v1",
-          "odontofarma:tour:v1",
-          "odontofarma:aceite:v1",
-          "odontofarma:theme",
-        ]) {
-          window.localStorage.removeItem(key);
-        }
-      } catch {
-        // reserva local é opcional
-      }
+      limparDadosLocaisDaConta({ incluirTema: true });
       window.location.href = "/login";
     } catch {
       setErro("Não foi possível excluir a conta. Confira a conexão e tente de novo.");

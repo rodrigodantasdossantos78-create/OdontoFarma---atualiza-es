@@ -12,6 +12,10 @@ export interface ParametrosCalculo {
   profilaxiaEndocardite?: boolean;
   /** Cardiopata/ASA III-IV/hipertireoidismo: teto de epinefrina 0,04 mg. */
   riscoCardiovascular?: boolean;
+  /** Data da última pesagem (aaaa-mm-dd): antiga gera alerta no resultado. */
+  dataPesagem?: string;
+  /** Alertas já confirmados na revisão clínica, para o selo do resultado. */
+  alertasAdicionais?: string[];
 }
 
 const fmtPtBr = new Intl.NumberFormat("pt-BR", {
@@ -246,6 +250,50 @@ export function volumePraticoMl(ml: number): number {
   return round(Math.round(ml / passo) * passo);
 }
 
+export interface UsoDoTetoDiario {
+  mgPorDia: number;
+  /** Menor teto diário aplicável (mg/kg/dia, absoluto, faixa de peso…). */
+  tetoMgPorDia: number;
+  /** Percentual do teto (pode passar de 100 enquanto digita). */
+  percentual: number;
+  /** Acima de 90% do teto: avisar antes de calcular. */
+  pertoDoTeto: boolean;
+  acimaDoTeto: boolean;
+}
+
+/**
+ * Quanto da dose diária está usando do teto — ao vivo, enquanto digita.
+ * Considera todos os tetos: mg/kg/dia, absoluto mg/dia, faixa de peso da
+ * dipirona e teto por administração × doses/dia. Null sem dados completos
+ * ou para anestésico/tópico (teto é por procedimento, não diário).
+ */
+export function usoDoTetoDiario(p: {
+  medicamento: Medicamento;
+  pesoKg: number;
+  doseMgKg: number;
+  dosesPorDia: number;
+}): UsoDoTetoDiario | null {
+  const med = p.medicamento;
+  if (!med || med.topico || med.categoria === "Anestésicos locais") return null;
+  if (!(p.pesoKg > 0) || !(p.doseMgKg > 0) || !(p.dosesPorDia >= 1)) return null;
+  const mgPorDia = p.doseMgKg * p.pesoKg * p.dosesPorDia;
+  const tetos: number[] = [];
+  if (med.doseMaxMgKgPorDia > 0) tetos.push(med.doseMaxMgKgPorDia * p.pesoKg);
+  if (med.id === "dipirona") tetos.push(tetoDipironaMgDia(p.pesoKg));
+  else if (med.doseMaxMgPorDia !== undefined) tetos.push(med.doseMaxMgPorDia);
+  if (med.doseMaxMgPorDose !== undefined) tetos.push(med.doseMaxMgPorDose * p.dosesPorDia);
+  if (tetos.length === 0) return null;
+  const tetoMgPorDia = Math.min(...tetos);
+  const percentual = (mgPorDia / tetoMgPorDia) * 100;
+  return {
+    mgPorDia: round(mgPorDia),
+    tetoMgPorDia: round(tetoMgPorDia),
+    percentual: Math.round(percentual),
+    pertoDoTeto: percentual > 90,
+    acimaDoTeto: percentual > 100 + 1e-9,
+  };
+}
+
 export function calcularDose(p: ParametrosCalculo): ResultadoCalculo {
   const erros = validarParametros(p);
   if (erros.length) throw new Error(erros.join(" "));
@@ -262,6 +310,24 @@ export function calcularDose(p: ParametrosCalculo): ResultadoCalculo {
     if (p.idadeMeses > 216) alertas.push("Paciente maior de 18 anos: posologia pediátrica pode não ser adequada.");
   }
   if (p.pesoKg > 100) alertas.push("Peso acima de 100 kg: confirmar se a posologia pediátrica é adequada.");
+  if (p.dataPesagem && pesagemDesatualizada(p.dataPesagem)) {
+    alertas.push(
+      "Pesagem com mais de 90 dias (confirmada na etapa de Segurança): a dose depende do peso atual — pese a criança de novo assim que possível."
+    );
+  }
+  for (const alerta of p.alertasAdicionais ?? []) {
+    if (alerta && !alertas.includes(alerta)) alertas.push(alerta);
+  }
+  if (
+    med.categoria === "Antibióticos" &&
+    !p.profilaxiaEndocardite &&
+    med.regime !== "azitromicina" &&
+    p.duracaoDias > 7
+  ) {
+    alertas.push(
+      `Antibiótico por ${p.duracaoDias} dias (mais de 7): reavaliar a criança em 48–72 h e o controle da fonte da infecção antes de prolongar — duração longa sem reavaliação não substitui drenagem/tratamento do dente.`
+    );
+  }
 
   let mgPorDose: number;
   let mgPorDia: number;
@@ -314,6 +380,79 @@ export function calcularDose(p: ParametrosCalculo): ResultadoCalculo {
     alertas.push("Se usar outro anestésico no mesmo procedimento, a toxicidade dos sais se soma: some as frações dos limites antes de aplicar mais.");
   }
 
+  // Volume alto, arredondamento prático, gotas e fração de comprimido:
+  // o que a pessoa realmente mede pode diferir da conta exata — avisar
+  // com o equivalente em mg e o desvio, nunca esconder atrás do selo.
+  if (!ehComprimido && med.categoria !== "Anestésicos locais" && mlPorDose >= 10) {
+    alertas.push(
+      `Volume por dose alto: ${fmtNumero(mlPorDose)} mL por administração. Confira se há apresentação mais concentrada antes de prescrever.`
+    );
+  }
+  const usoTeto = usoDoTetoDiario({
+    medicamento: med,
+    pesoKg: p.pesoKg,
+    doseMgKg: p.profilaxiaEndocardite ? 0 : p.doseMgKg,
+    dosesPorDia: p.dosesPorDia,
+  });
+  if (usoTeto?.pertoDoTeto && !usoTeto.acimaDoTeto && med.regime !== "azitromicina") {
+    alertas.push(
+      `Dose diária em ${usoTeto.percentual}% do teto (${fmtNumero(usoTeto.mgPorDia)} de ${fmtNumero(usoTeto.tetoMgPorDia)} mg/dia): pouca margem para arredondar para cima ou repetir dose.`
+    );
+  }
+  const mlPratico =
+    !ehComprimido && ap.forma !== "gotas" && med.categoria !== "Anestésicos locais"
+      ? volumePraticoMl(mlPorDose)
+      : undefined;
+  if (mlPratico !== undefined && mlPorDose > 0) {
+    if (mlPratico === 0) {
+      alertas.push(
+        `Volume exato muito pequeno (${fmtNumero(mlPorDose)} mL): arredondar para a seringa dosadora zeraria a dose. Use apresentação menos concentrada ou seringa de precisão.`
+      );
+    } else {
+      const mgPratico = mlPratico * ap.concentracaoMgMl;
+      const desvioPct = ((mgPratico - mgPorDose) / mgPorDose) * 100;
+      if (Math.abs(desvioPct) >= 5) {
+        const mgDiaPratico = mgPratico * p.dosesPorDia;
+        const estouraTeto = usoTeto !== null && mgDiaPratico > usoTeto.tetoMgPorDia + 1e-9;
+        alertas.push(
+          `Volume prático de ${fmtNumero(mlPratico)} mL equivale a ${fmtNumero(round(mgPratico))} mg/dose (${desvioPct > 0 ? "+" : ""}${fmtNumero(Math.round(desvioPct))}% sobre os ${fmtNumero(mgPorDose)} mg calculados).` +
+            (estouraTeto
+              ? ` Arredondado assim, o dia passa do teto de ${fmtNumero(usoTeto.tetoMgPorDia)} mg — não use o volume arredondado para cima.`
+              : " Confira se esse desvio é aceitável ou meça o volume exato.")
+        );
+      }
+    }
+  }
+  if (ap.forma === "gotas" && ap.gotasPorMl && mlPorDose > 0) {
+    const gotasExatas = mlPorDose * ap.gotasPorMl;
+    const gotas = Math.round(gotasExatas);
+    const mgGotas = (gotas / ap.gotasPorMl) * ap.concentracaoMgMl;
+    const desvioPct = mgPorDose > 0 ? ((mgGotas - mgPorDose) / mgPorDose) * 100 : 0;
+    if (Math.abs(desvioPct) >= 5) {
+      alertas.push(
+        `${gotas} gotas equivalem a ${fmtNumero(round(mgGotas))} mg/dose (${desvioPct > 0 ? "+" : ""}${fmtNumero(Math.round(desvioPct))}% sobre os ${fmtNumero(mgPorDose)} mg calculados; a conta exata seria ${fmtNumero(round(gotasExatas))} gotas). Confira o gotejador do produto.`
+      );
+    }
+    if (gotas > 30) {
+      alertas.push(
+        `São ${gotas} gotas por dose: contar tanta gota erra fácil. Prefira medir o volume em mL com seringa dosadora, se a bula permitir.`
+      );
+    }
+  }
+  if (ehComprimido) {
+    const comprimidos = mgPorDose / ap.concentracaoMgMl;
+    const fracao = comprimidos - Math.floor(comprimidos);
+    if (fracao > 0.02 && fracao < 0.98) {
+      const fracaoSimples =
+        Math.abs(fracao - 0.5) <= 0.02 || Math.abs(fracao - 0.25) <= 0.02 || Math.abs(fracao - 0.75) <= 0.02;
+      alertas.push(
+        fracaoSimples
+          ? `Fração de comprimido: ${fmtNumero(round(comprimidos))} comprimido(s) por dose. Só parta se o comprimido for sulcado e a bula permitir; fração mal cortada muda a dose.`
+          : `Fração de comprimido difícil de obter com precisão: ${fmtNumero(round(comprimidos))} comprimido(s) por dose não é metade nem quarto. Prefira apresentação líquida ou outra concentração.`
+      );
+    }
+  }
+
   return {
     medicamentoId: med.id,
     apresentacaoId: p.apresentacaoId,
@@ -332,9 +471,7 @@ export function calcularDose(p: ParametrosCalculo): ResultadoCalculo {
       ? { gotasPorDose: Math.round(mlPorDose * ap.gotasPorMl) }
       : {}),
     ...(ehComprimido ? { comprimidosPorDose: round(mgPorDose / ap.concentracaoMgMl) } : {}),
-    ...(!ehComprimido && med.categoria !== "Anestésicos locais"
-      ? { mlPraticoPorDose: volumePraticoMl(mlPorDose) }
-      : {}),
+    ...(mlPratico !== undefined ? { mlPraticoPorDose: mlPratico } : {}),
     ...(ap.volumeFrascoMl && mlTotal > 0
       ? { frascosEstimados: Math.ceil(mlTotal / ap.volumeFrascoMl) }
       : {}),

@@ -157,7 +157,7 @@ export default function CatalogoPage() {
   }, [busca, categoria]);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-h-full flex-col gap-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Catálogo de medicamentos</h2>
@@ -255,8 +255,8 @@ export default function CatalogoPage() {
       )}
 
       {filtrados.length === 0 ? (
-        <Card className="border-dashed">
-          <CardContent className="py-12 text-center">
+        <Card className="flex flex-1 flex-col border-dashed">
+          <CardContent className="flex flex-1 flex-col items-center justify-center py-12 text-center">
             <BookOpen className="mx-auto mb-3 size-9 text-muted-foreground" />
             <p className="font-semibold">Nenhum medicamento encontrado</p>
             <p className="mt-1 text-sm text-muted-foreground">Ajuste a busca ou os filtros selecionados.</p>

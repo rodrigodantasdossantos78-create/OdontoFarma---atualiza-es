@@ -63,7 +63,7 @@ export default function HistoricoPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-h-full flex-col gap-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Histórico</h2>
@@ -91,11 +91,11 @@ export default function HistoricoPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="flex flex-1 flex-col">
         <CardHeader>
           <CardTitle>Cálculos salvos</CardTitle>
         </CardHeader>
-        <CardContent aria-busy={carregando}>
+        <CardContent aria-busy={carregando} className="flex flex-1 flex-col">
           {carregando ? (
             <ul className="flex flex-col gap-3" aria-label="Carregando cálculos salvos">
               {[0, 1, 2, 3].map((i) => (
@@ -115,7 +115,7 @@ export default function HistoricoPage() {
               ))}
             </ul>
           ) : filtrados.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border p-10 text-center">
+            <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-border p-10 text-center">
               <HistoryIcon className="mb-3 size-9 text-muted-foreground" />
               <p className="font-semibold">Nenhum cálculo encontrado</p>
               <p className="mt-1 text-sm text-muted-foreground">Realize cálculos na calculadora para preencher o histórico.</p>

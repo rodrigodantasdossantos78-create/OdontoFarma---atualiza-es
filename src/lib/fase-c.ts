@@ -371,8 +371,8 @@ export function itensParaVoceAgora(ctx: ContextoParaVoce): ItemParaVoce[] {
       titulo: "Complete seu perfil e a clínica",
       descricao:
         "Nome, CRO e clínica aparecem no cabeçalho da receita. Preencha uma vez e reuse.",
-      href: "/receitas",
-      rotuloAcao: "Completar nas Receitas",
+      href: "/perfil",
+      rotuloAcao: "Completar no Perfil",
     });
   }
   if (!ctx.temCalculos) {
@@ -423,7 +423,7 @@ export function checklistPrimeirosPassos(ctx: {
       id: "perfil",
       titulo: "Preencher perfil profissional e clínica (cabeçalho da receita)",
       feito: ctx.perfilCompleto,
-      href: "/receitas",
+      href: "/perfil",
     },
     {
       id: "calculo",

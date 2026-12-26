@@ -19,6 +19,12 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { montarExportacao, nomeArquivoExportacao } from "@/lib/fase-c";
+import {
+  PERFIL_VAZIO,
+  loadPerfil,
+  savePerfil,
+  type PerfilProfissional,
+} from "@/lib/storage";
 import { carregarProgresso } from "@/lib/trilha";
 import { Button } from "@/components/ui/button";
 import {
@@ -196,6 +202,25 @@ export default function PerfilPage() {
   const router = useRouter();
   const { user, loading, signOut } = useAuth();
   const [exportando, setExportando] = useState(false);
+  const [perfilProf, setPerfilProf] = useState<PerfilProfissional>(PERFIL_VAZIO);
+  const [salvandoPerfil, setSalvandoPerfil] = useState(false);
+
+  useEffect(() => {
+    loadPerfil().then(setPerfilProf).catch(() => {});
+  }, []);
+
+  async function salvarPerfilProfissional() {
+    if (salvandoPerfil) return;
+    setSalvandoPerfil(true);
+    try {
+      await savePerfil(perfilProf);
+      toast.success("Perfil profissional salvo. Ele aparece no cabeçalho da receita.");
+    } catch {
+      toast.error("Não foi possível salvar o perfil profissional. Tente de novo.");
+    } finally {
+      setSalvandoPerfil(false);
+    }
+  }
 
   async function exportarMeusDados() {
     if (exportando) return;
@@ -290,7 +315,7 @@ export default function PerfilPage() {
         Sua conta Google e os dados que o OdontoFarma guarda para você.
       </p>
 
-      <div className="mt-6 grid flex-1 gap-4 sm:gap-5 lg:min-h-0 lg:grid-cols-2 lg:grid-rows-[auto_auto_minmax(12rem,1fr)_auto]">
+      <div className="mt-6 grid flex-1 gap-4 sm:gap-5 lg:min-h-0 lg:grid-cols-2 lg:grid-rows-[auto_auto_auto_minmax(12rem,1fr)_auto]">
       <section className="surface p-5 sm:p-6 lg:p-8">
         <div className="flex items-center gap-4">
           {user.picture ? (
@@ -331,6 +356,48 @@ export default function PerfilPage() {
             Termos de Uso
           </Button>
         </div>
+      </section>
+
+      <section className="surface p-5 sm:p-6 lg:col-span-2 lg:p-8">
+        <h2 className="flex items-center gap-2 text-base font-semibold">
+          <ShieldCheck className="size-4 text-primary" /> Perfil profissional e clínica
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+          Estes dados vão no cabeçalho da receita. Preencha uma vez e reuse em todas.
+        </p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          {(
+            [
+              ["nome", "Nome do profissional", "Ex.: Dra. Ana Souza"],
+              ["cro", "CRO", "Ex.: 123456"],
+              ["uf", "UF do CRO", "Ex.: SP"],
+              ["especialidade", "Especialidade", "Ex.: Odontopediatria"],
+              ["clinica", "Clínica", "Ex.: Clínica Sorriso Kids"],
+              ["endereco", "Endereço da clínica", "Rua, número, bairro, cidade"],
+              ["telefone", "Telefone da clínica", "Ex.: (11) 99999-0000"],
+            ] as const
+          ).map(([campo, rotulo, exemplo]) => (
+            <div key={campo} className="flex flex-col gap-2">
+              <Label htmlFor={`perfil-${campo}`}>{rotulo}</Label>
+              <Input
+                id={`perfil-${campo}`}
+                value={perfilProf[campo] ?? ""}
+                onChange={(e) =>
+                  setPerfilProf((atual) => ({ ...atual, [campo]: e.target.value }))
+                }
+                placeholder={exemplo}
+              />
+            </div>
+          ))}
+        </div>
+        <Button
+          type="button"
+          className="mt-4 min-h-11"
+          onClick={salvarPerfilProfissional}
+          disabled={salvandoPerfil}
+        >
+          {salvandoPerfil ? "Salvando…" : "Salvar perfil profissional"}
+        </Button>
       </section>
 
       <section className="surface p-5 sm:p-6 lg:col-span-2 lg:p-8">

@@ -5,12 +5,18 @@ import { usePathname } from "next/navigation";
 
 /**
  * Selo da Faculdade Cruzeiro do Sul no canto inferior direito.
- * Some durante fluxos com rodapé de ação (calculadora e lições do
- * Aprender) para nunca sobrepor botões nem conteúdo.
+ * Some durante fluxos com rodapé de ação (calculadora, lições do
+ * Aprender e receitas) e na aba TCC, onde sobrepunha o visualizador
+ * do documento, para nunca cobrir botões nem conteúdo.
  */
 export function CruzeiroBadge() {
   const pathname = usePathname();
-  if (pathname?.startsWith("/calculadora") || pathname?.startsWith("/aprender") || pathname?.startsWith("/receitas")) {
+  if (
+    pathname?.startsWith("/calculadora") ||
+    pathname?.startsWith("/aprender") ||
+    pathname?.startsWith("/receitas") ||
+    pathname?.startsWith("/tcc")
+  ) {
     return null;
   }
   return (

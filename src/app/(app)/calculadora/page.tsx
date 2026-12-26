@@ -17,13 +17,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -40,8 +33,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   Copy,
-  UserPlus,
-  Trash2,
   FileText,
   Printer,
   Syringe,
@@ -54,15 +45,7 @@ import {
   User,
   Scale,
 } from "lucide-react";
-import {
-  saveCalculo,
-  makeCalculoId,
-  loadPacientes,
-  savePaciente,
-  removePaciente,
-  subscribeStorage,
-  type PacienteSalvo,
-} from "@/lib/storage";
+import { saveCalculo, makeCalculoId } from "@/lib/storage";
 
 export default function CalculadoraPage() {
   const [nome, setNome] = useState("");
@@ -79,8 +62,6 @@ export default function CalculadoraPage() {
   const [erros, setErros] = useState<string[]>([]);
   const [modo, setModo] = useState<"medicamento" | "anestesico">("medicamento");
   const [tubetesProcedimento, setTubetesProcedimento] = useState("");
-  const [pacientes, setPacientes] = useState<PacienteSalvo[]>([]);
-  const [pacienteSel, setPacienteSel] = useState("");
   const [orientacaoAberta, setOrientacaoAberta] = useState(false);
   const [etapa, setEtapa] = useState(0);
   // Subetapas do cálculo: 0 = tipo (medicamento/anestésico),
@@ -109,15 +90,6 @@ export default function CalculadoraPage() {
     setErros([]);
   }, [peso, dataPesagem, pesoConfirmado, riscoConfirmado, modoEscolhido, medId, apId, doseMgKg, dosesPorDia, duracao, tubetesProcedimento, alergias, condicoes]);
 
-  useEffect(() => {
-    const carregar = () => {
-      loadPacientes()
-        .then(setPacientes)
-        .catch(() => setPacientes([]));
-    };
-    carregar();
-    return subscribeStorage(carregar);
-  }, []);
 
   const medicamentosFiltrados = useMemo(
     () =>
@@ -232,43 +204,6 @@ export default function CalculadoraPage() {
       .filter((x): x is { med: Medicamento; limite: LimiteAnestesico } => x.limite !== null);
   }, [anestesico, peso]);
 
-  function carregarPaciente(id: string) {
-    const p = pacientes.find((x) => x.id === id);
-    if (!p) return;
-    setPacienteSel(id);
-    setNome(p.nome);
-    setPeso(String(p.pesoKg));
-    const usarAnos = p.idadeMeses >= 12 && p.idadeMeses % 12 === 0;
-    setIdadeUnidade(usarAnos ? "anos" : "meses");
-    setIdadeValor(String(usarAnos ? p.idadeMeses / 12 : p.idadeMeses));
-  }
-
-  async function salvarPacienteAtual() {
-    if (!nome.trim() || !(Number(peso) > 0)) {
-      toast.error("Informe nome e peso para salvar o paciente.");
-      return;
-    }
-    try {
-      const salvo = await savePaciente({ nome, pesoKg: Number(peso), idadeMeses });
-      setPacientes(await loadPacientes());
-      setPacienteSel(salvo.id);
-      toast.success("Paciente salvo para reutilizar.");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível salvar o paciente.");
-    }
-  }
-
-  async function excluirPaciente() {
-    if (!pacienteSel) return;
-    try {
-      await removePaciente(pacienteSel);
-      setPacientes(await loadPacientes());
-      setPacienteSel("");
-      toast.success("Paciente removido.");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível remover o paciente.");
-    }
-  }
 
   const textoOrientacao = useMemo(() => {
     if (!resultado || !med) return "";
@@ -369,7 +304,6 @@ export default function CalculadoraPage() {
     setDosesPorDia("");
     setDuracao("");
     setTubetesProcedimento("");
-    setPacienteSel("");
     setOrientacaoAberta(false);
     setAlergias("");
     setCondicoes("");
@@ -732,60 +666,14 @@ export default function CalculadoraPage() {
             <CardContent className="flex flex-col gap-4 p-4 sm:p-5 lg:p-6 [&_input]:h-12 [&_input]:rounded-xl [&_input]:text-base [&_textarea]:min-h-16 [&_textarea]:rounded-xl [&_label]:text-base">
             {etapa === 0 && (
             <div className="grid gap-4 sm:grid-cols-2">
-              {pacientes.length > 0 && (
-                <div className="flex flex-col gap-2 sm:col-span-2">
-                  <Label>Paciente salvo</Label>
-                  <div className="flex gap-2">
-                    <Select
-                      value={pacienteSel}
-                      onValueChange={(v) => v && carregarPaciente(v)}
-                    >
-                      <SelectTrigger className="h-14 w-full rounded-xl text-base">
-                        <SelectValue>
-                          {(v: string | null) =>
-                            v ? pacientes.find((p) => p.id === v)?.nome ?? v : "Selecione para reutilizar"
-                          }
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {pacientes.map((p) => (
-                          <SelectItem key={p.id} value={p.id}>
-                            {p.nome} · {fmtNumero(p.pesoKg)} kg
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      aria-label="Excluir paciente salvo"
-                      onClick={excluirPaciente}
-                      disabled={!pacienteSel}
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  </div>
-                </div>
-              )}
               <div className="flex flex-col gap-2 sm:col-span-2">
                 <Label htmlFor="nome">Nome do paciente</Label>
-                <div className="flex gap-2">
-                  <Input
-                    id="nome"
-                    value={nome}
-                    onChange={(e) => setNome(e.target.value)}
-                    placeholder="Nome do paciente"
-                    className="flex-1"
-                  />
-                  <Button
-                    variant="outline"
-                    onClick={salvarPacienteAtual}
-                    aria-label="Salvar paciente para reutilizar"
-                  >
-                    <UserPlus className="size-4" />
-                    Salvar
-                  </Button>
-                </div>
+                <Input
+                  id="nome"
+                  value={nome}
+                  onChange={(e) => setNome(e.target.value)}
+                  placeholder="Nome do paciente"
+                />
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="idade">Idade</Label>

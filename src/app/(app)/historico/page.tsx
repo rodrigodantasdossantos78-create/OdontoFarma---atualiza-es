@@ -8,10 +8,13 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { loadCalculos, subscribeStorage, removeCalculo } from "@/lib/storage";
 import type { CalculoSalvo } from "@/lib/types";
@@ -27,6 +30,9 @@ export default function HistoricoPage() {
   // Só o primeiro carregamento mostra skeleton; recargas seguintes
   // (subscribeStorage, ex.: após excluir) atualizam sem piscar a tela.
   const [carregando, setCarregando] = useState(true);
+  // Exclusão só acontece após confirmação no diálogo.
+  const [paraExcluir, setParaExcluir] = useState<CalculoSalvo | null>(null);
+  const [excluindo, setExcluindo] = useState(false);
 
   useEffect(() => {
     const carregar = () => {
@@ -58,9 +64,23 @@ export default function HistoricoPage() {
     return `${d}/${m}/${y}`;
   }
 
-  function remover(id: string) {
-    removeCalculo(id).catch(() => {});
+  async function confirmarExclusao() {
+    if (!paraExcluir || excluindo) return;
+    setExcluindo(true);
+    try {
+      await removeCalculo(paraExcluir.id);
+      setParaExcluir(null);
+      toast.success("Cálculo excluído do histórico.");
+    } catch {
+      toast.error("Não foi possível excluir o cálculo. Tente de novo.");
+    } finally {
+      setExcluindo(false);
+    }
   }
+
+  const nomeMedExcluir = paraExcluir
+    ? medicamentos.find((m) => m.id === paraExcluir.medicamentoId)?.nome ?? paraExcluir.medicamentoId
+    : "";
 
   return (
     <div className="flex min-h-full flex-col gap-6">
@@ -164,7 +184,7 @@ export default function HistoricoPage() {
                           </div>
                         </DialogContent>
                       </Dialog>
-                      <Button variant="ghost" size="icon" aria-label="Excluir cálculo" onClick={() => remover(h.id)}>
+                      <Button variant="ghost" size="icon" aria-label="Excluir cálculo" onClick={() => setParaExcluir(h)}>
                         <Trash2 data-icon="inline-start" className="text-destructive" />
                       </Button>
                     </div>
@@ -175,6 +195,48 @@ export default function HistoricoPage() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog
+        open={paraExcluir !== null}
+        onOpenChange={(open) => {
+          if (!open && !excluindo) setParaExcluir(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Tem certeza que quer excluir este cálculo?</DialogTitle>
+            <DialogDescription>
+              {paraExcluir && (
+                <>
+                  <span className="font-semibold text-foreground">{nomeMedExcluir}</span>
+                  {" · "}
+                  {paraExcluir.crianca.nome || "Paciente"}
+                  {" · "}
+                  {fmtNumero(paraExcluir.resultado.mgPorDose)} mg/dose
+                  {" · "}
+                  {paraExcluir.criadoEm}
+                  <br />
+                  Depois de excluir, não dá para recuperar.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setParaExcluir(null)} disabled={excluindo}>
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              className="bg-destructive text-white hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90"
+              onClick={confirmarExclusao}
+              disabled={excluindo}
+            >
+              <Trash2 data-icon="inline-start" />
+              {excluindo ? "Excluindo…" : "Excluir"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

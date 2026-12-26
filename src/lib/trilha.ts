@@ -1,7 +1,13 @@
-// Trilha de aprendizado gamificada do OdontoFarma.
-// Metodologia de lições curtas em sequência, com visual e conteúdo do app.
+// Trilha de aprendizado do OdontoFarma ("Aprender").
+// Dois tipos de etapa, bem separados:
+//  - "explicacao": só leitura paginada, sem perguntas;
+//  - "exercicios": só perguntas, com feedback e explicação curta da resposta.
+// Currículo: importância da conta certa em odontopediatria, conta de
+// medicamento, conta de anestésico e checklist antes/durante/depois.
+// Sem dias de sequência (streak): só XP e lições concluídas.
 
 export type TipoExercicio = "escolha" | "verdadeiro-falso" | "completar";
+export type TipoEtapa = "explicacao" | "exercicios";
 
 export interface Exercicio {
   id: string;
@@ -18,18 +24,32 @@ export interface Exercicio {
   explicacao: string;
 }
 
-export interface Licao {
+/** Uma tela de leitura dentro de uma etapa só de explicação. */
+export interface PaginaExplicacao {
+  titulo: string;
+  paragrafos: string[];
+  /** Lista de tópicos (passos, checklist etc.), opcional. */
+  itens?: string[];
+  /** Caixa de destaque: fórmula, exemplo ou alerta. */
+  destaque?: string;
+}
+
+export interface Etapa {
   id: string;
+  tipo: TipoEtapa;
   titulo: string;
   descricao: string;
-  exercicios: Exercicio[];
+  /** Presente nas etapas de explicação. */
+  paginas?: PaginaExplicacao[];
+  /** Presente nas etapas de exercícios. */
+  exercicios?: Exercicio[];
 }
 
 export interface Unidade {
   id: string;
   titulo: string;
   descricao: string;
-  licoes: Licao[];
+  etapas: Etapa[];
 }
 
 const vf = (
@@ -74,291 +94,447 @@ const num = (
 export const TRILHA: Unidade[] = [
   {
     id: "unidade-1",
-    titulo: "Unidade 1 · Fundamentos do peso",
-    descricao: "mg/kg, pesagem, concentração e volume — a base de todo cálculo.",
-    licoes: [
+    titulo: "Unidade 1 · Por que a conta certa importa",
+    descricao:
+      "A importância do cálculo correto em odontopediatria: dose pelo peso, riscos do erro e pesagem atualizada.",
+    etapas: [
       {
-        id: "u1l1",
-        titulo: "Dose em mg/kg",
-        descricao: "Multiplicar a dose pelo peso da criança.",
+        id: "u1-explicacao",
+        tipo: "explicacao",
+        titulo: "Criança não é adulto pequeno",
+        descricao: "Por que a dose em odontopediatria é calculada pelo peso.",
+        paginas: [
+          {
+            titulo: "A dose da criança é pelo peso",
+            paragrafos: [
+              "Em odontopediatria, praticamente toda dose é prescrita em mg/kg: miligramas do medicamento para cada quilo da criança. Isso acontece porque o corpo infantil distribui e elimina os medicamentos de um jeito diferente do adulto — fígado e rins ainda estão amadurecendo, e a proporção de água e gordura corporal muda com a idade.",
+              "Por isso, \"metade da dose do adulto\" não é uma conta segura. Uma criança de 10 kg e outra de 30 kg podem ter a mesma idade aproximada e precisar de doses bem diferentes.",
+            ],
+            destaque: "Dose (mg) = dose prescrita (mg/kg) × peso da criança (kg)",
+          },
+          {
+            titulo: "O que acontece quando a conta erra",
+            paragrafos: [
+              "Errar para cima (superdose) pode causar toxicidade: no anestésico local, o excesso pode afetar o sistema nervoso e o coração; no paracetamol, o fígado; no anti-inflamatório, rins e estômago. Em criança pequena, um único tubete de anestésico pode representar quase todo o limite permitido.",
+              "Errar para baixo (subdose) também prejudica: a dor não passa, a infecção não é controlada e o responsável pode repetir a dose por conta própria — aí o risco vira duplicação sem controle.",
+            ],
+          },
+          {
+            titulo: "Erro de dose é um problema antigo e comum",
+            paragrafos: [
+              "Estudos clássicos já mostravam, décadas atrás, erros de cálculo em cerca de 1 a cada 12 doses pediátricas calculadas manualmente. Pesquisas mais recentes continuam encontrando o erro de dose como o tipo mais frequente de erro de prescrição em pediatria.",
+              "A boa notícia: ferramentas de apoio ao cálculo reduzem muito esses erros. Em simulações, a taxa de contas erradas caiu de cerca de 31% no cálculo manual para cerca de 4% com calculadora de doses. É exatamente para isso que o OdontoFarma existe — mas a ferramenta só ajuda se os dados de entrada estiverem certos.",
+            ],
+          },
+          {
+            titulo: "Sem peso atual, não há conta confiável",
+            paragrafos: [
+              "Criança cresce rápido: um peso de meses atrás pode estar vários quilos defasado. Usar peso antigo menor que o real subdosa; usar peso maior que o real superdosa.",
+              "É por isso que, na calculadora do OdontoFarma, a data da última pesagem é obrigatória e pesagem com mais de 90 dias gera alerta para confirmar o peso atual antes de calcular. Idade não substitui peso: quem manda na conta é a balança.",
+            ],
+            destaque: "Regra de ouro: pesou, anotou a data, só então calculou.",
+          },
+          {
+            titulo: "Resumo da unidade",
+            paragrafos: ["Antes de treinar as contas, guarde estas ideias:"],
+            itens: [
+              "Dose pediátrica é em mg/kg, multiplicada pelo peso atual.",
+              "Criança não é adulto pequeno: metade da dose adulta não é conta segura.",
+              "Superdose intoxica; subdose não trata e pode levar à repetição sem controle.",
+              "Erro de cálculo manual é comum — apoio digital reduz, mas não corrige dado errado.",
+              "Peso desatualizado invalida a conta: confirme a pesagem.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "u1-exercicios-1",
+        tipo: "exercicios",
+        titulo: "Exercícios: dose pelo peso",
+        descricao: "A conta central: mg/kg × peso.",
         exercicios: [
-          esc("u1l1e1", "Criança de 10 kg, dose de 15 mg/kg. Quantos mg por dose?",
+          esc("u1x1e1", "Criança de 10 kg, dose de 15 mg/kg. Quantos mg por dose?",
             ["15 mg", "100 mg", "150 mg", "1.500 mg"], 2,
             "15 mg/kg × 10 kg = 150 mg por dose."),
-          num("u1l1e2", "Criança de 20 kg, dose de 10 mg/kg. Dose por administração:",
+          num("u1x1e2", "Criança de 20 kg, dose de 10 mg/kg. Dose por administração:",
             200, "mg", "10 mg/kg × 20 kg = 200 mg."),
-          vf("u1l1e3", "A dose em mg é a dose em mg/kg multiplicada pelo peso em kg.", true,
+          vf("u1x1e3", "A dose em mg é a dose em mg/kg multiplicada pelo peso em kg.", true,
             "É a conta central da pediatria: mg = mg/kg × kg."),
-          esc("u1l1e4", "Criança de 8 kg, dose de 5 mg/kg. Quantos mg por dose?",
+          esc("u1x1e4", "Criança de 8 kg, dose de 5 mg/kg. Quantos mg por dose?",
             ["13 mg", "40 mg", "58 mg", "80 mg"], 1,
             "5 mg/kg × 8 kg = 40 mg."),
-          num("u1l1e5", "Criança de 25 kg, dose de 4 mg/kg. Dose por administração:",
+          num("u1x1e5", "Criança de 25 kg, dose de 4 mg/kg. Dose por administração:",
             100, "mg", "4 mg/kg × 25 kg = 100 mg."),
-          esc("u1l1e6", "Se o peso da criança dobra e o mg/kg é o mesmo, a dose em mg…",
+          esc("u1x1e6", "Se o peso da criança dobra e o mg/kg é o mesmo, a dose em mg…",
             ["fica igual", "dobra", "cai pela metade", "zera"], 1,
             "A dose acompanha o peso: peso em dobro, mg em dobro."),
         ],
       },
       {
-        id: "u1l2",
-        titulo: "Peso atual e última pesagem",
-        descricao: "Por que a data da pesagem é obrigatória.",
+        id: "u1-exercicios-2",
+        tipo: "exercicios",
+        titulo: "Exercícios: peso atual e riscos",
+        descricao: "Pesagem, subdose, superdose e limites.",
         exercicios: [
-          vf("u1l2e1", "Pesagem com mais de 90 dias pede confirmação do peso atual antes de calcular.", true,
+          vf("u1x2e1", "Pesagem com mais de 90 dias pede confirmação do peso atual antes de calcular.", true,
             "Criança cresce rápido: peso antigo pode subdosar ou superdosar."),
-          esc("u1l2e2", "Por que informar a data da última pesagem é obrigatório?",
+          esc("u1x2e2", "Por que informar a data da última pesagem é obrigatório?",
             ["Para preencher cadastro", "Porque a dose é calculada pelo peso, e ele precisa estar atual",
              "Para gerar a receita", "Não é obrigatório"], 1,
             "Sem saber de quando é o peso, não dá para confiar no cálculo."),
-          vf("u1l2e3", "A idade da criança substitui o peso no cálculo da dose.", false,
+          vf("u1x2e3", "A idade da criança substitui o peso no cálculo da dose.", false,
             "Dose pediátrica é pelo peso; idade sozinha não basta."),
-          esc("u1l2e4", "Usar um peso antigo, menor que o atual, tende a…",
+          esc("u1x2e4", "Usar um peso antigo, menor que o atual, tende a…",
             ["subdosar a criança", "não mudar nada", "aumentar a dose", "mudar a concentração"], 0,
             "Peso menor na conta gera dose menor que a necessária."),
-          num("u1l2e5", "Acima de quantos dias a pesagem é considerada antiga no OdontoFarma?",
-            90, "dias", "Mais de 90 dias: o app pede para confirmar o peso atual."),
-          vf("u1l2e6", "Confirmar o peso atual é uma etapa de segurança, não burocracia.", true,
-            "É o que separa um cálculo confiável de um chute."),
-        ],
-      },
-      {
-        id: "u1l3",
-        titulo: "Concentração (mg/mL)",
-        descricao: "Transformar o rótulo em mg por mL.",
-        exercicios: [
-          esc("u1l3e1", "Suspensão de 100 mg/5 mL tem qual concentração?",
-            ["5 mg/mL", "20 mg/mL", "50 mg/mL", "100 mg/mL"], 1,
-            "100 mg ÷ 5 mL = 20 mg/mL."),
-          num("u1l3e2", "Suspensão de 200 mg/5 mL. Concentração:",
-            40, "mg/mL", "200 mg ÷ 5 mL = 40 mg/mL."),
-          vf("u1l3e3", "Uma solução a 2% tem 20 mg/mL.", true,
-            "1% = 10 mg/mL, então 2% = 20 mg/mL (como a lidocaína 2%)."),
-          esc("u1l3e4", "Articaína a 4% tem qual concentração?",
-            ["4 mg/mL", "14 mg/mL", "40 mg/mL", "400 mg/mL"], 2,
-            "4% × 10 = 40 mg/mL."),
-          num("u1l3e5", "Solução de 500 mg/10 mL. Concentração:",
-            50, "mg/mL", "500 mg ÷ 10 mL = 50 mg/mL."),
-          esc("u1l3e6", "Paracetamol gotas 200 mg/mL: 1 mL contém…",
-            ["20 mg", "100 mg", "200 mg", "2.000 mg"], 2,
-            "A concentração já diz: 200 mg em cada mL."),
-        ],
-      },
-      {
-        id: "u1l4",
-        titulo: "Volume em mL",
-        descricao: "Da dose em mg para o volume na seringa.",
-        exercicios: [
-          esc("u1l4e1", "Dose de 150 mg, concentração de 200 mg/mL. Volume por dose?",
-            ["0,75 mL", "1,5 mL", "7,5 mL", "30 mL"], 0,
-            "150 mg ÷ 200 mg/mL = 0,75 mL."),
-          num("u1l4e2", "Dose de 120 mg, concentração de 20 mg/mL. Volume por dose:",
-            6, "mL", "120 mg ÷ 20 mg/mL = 6 mL."),
-          vf("u1l4e3", "Volume (mL) = dose (mg) ÷ concentração (mg/mL).", true,
-            "É a segunda conta de todo cálculo pediátrico."),
-          esc("u1l4e4", "Dose de 300 mg, concentração de 20 mg/mL. Volume por dose?",
-            ["1,5 mL", "6 mL", "15 mL", "60 mL"], 2,
-            "300 mg ÷ 20 mg/mL = 15 mL — volume alto, vale conferir a apresentação."),
-          num("u1l4e5", "Dose de 90 mg, concentração de 30 mg/mL. Volume por dose:",
-            3, "mL", "90 mg ÷ 30 mg/mL = 3 mL."),
-          esc("u1l4e6", "Volume por dose muito alto (ex.: 15 mL) pede…",
-            ["ignorar", "conferir se há apresentação mais concentrada",
-             "dobrar a dose", "trocar o peso"], 1,
-            "Apresentação mais concentrada reduz o volume e facilita a administração."),
+          vf("u1x2e5", "Subdose é inofensiva: no máximo, o medicamento não faz efeito.", false,
+            "Dor/infecção sem controle e risco de o responsável repetir a dose sem orientação."),
+          esc("u1x2e6", "Qual é a forma segura de definir a dose de uma criança?",
+            ["Metade da dose do adulto", "Pela idade, em anos",
+             "mg/kg × peso atual, conferindo os limites", "Pela dose do irmão mais velho"], 2,
+            "Peso atual, mg/kg da bula e conferência dos tetos diário e absoluto."),
         ],
       },
     ],
   },
   {
     id: "unidade-2",
-    titulo: "Unidade 2 · Medicamentos do dia a dia",
-    descricao: "Paracetamol, dipirona, ibuprofeno, amoxicilina e limites diários.",
-    licoes: [
+    titulo: "Unidade 2 · Como fazer a conta de medicamento",
+    descricao:
+      "Passo a passo: peso → mg/kg → mg/dose → concentração → mL/dose → doses por dia e limites.",
+    etapas: [
       {
-        id: "u2l5",
-        titulo: "Paracetamol e dipirona",
-        descricao: "Faixa de 10 a 15 mg/kg por dose.",
+        id: "u2-explicacao",
+        tipo: "explicacao",
+        titulo: "A conta de medicamento, passo a passo",
+        descricao: "Do peso até o volume na seringa, com exemplo completo.",
+        paginas: [
+          {
+            titulo: "Passo 1 e 2: peso e mg/dose",
+            paragrafos: [
+              "Toda conta de medicamento começa igual: confirme o peso atual da criança e a dose em mg/kg na bula ou no catálogo (muitos medicamentos têm uma faixa, por exemplo ibuprofeno de 5 a 10 mg/kg por dose).",
+              "Multiplique: mg/kg × peso = mg por dose. É a quantidade de princípio ativo que a criança deve receber em cada administração.",
+            ],
+            destaque: "Exemplo: ibuprofeno 10 mg/kg × 30 kg = 300 mg por dose.",
+          },
+          {
+            titulo: "Passo 3: concentração da apresentação",
+            paragrafos: [
+              "O rótulo traz a concentração da apresentação escolhida, por exemplo \"100 mg/5 mL\". Para calcular o volume, transforme em mg/mL: divida os mg pelos mL.",
+              "100 mg ÷ 5 mL = 20 mg/mL. Apresentações em gotas costumam ser mais concentradas (por exemplo, 200 mg/mL), o que reduz o volume por dose.",
+            ],
+            destaque: "Concentração (mg/mL) = mg do rótulo ÷ mL do rótulo",
+          },
+          {
+            titulo: "Passo 4: volume por dose",
+            paragrafos: [
+              "Divida a dose em mg pela concentração em mg/mL. O resultado é o volume que vai na seringa dosadora ou na colher-medida.",
+              "No exemplo: 300 mg ÷ 20 mg/mL = 15 mL por dose. Volume muito alto é um sinal de alerta: confira se existe apresentação mais concentrada, porque 15 mL é difícil de administrar em criança e aumenta a chance de erro em casa.",
+            ],
+            destaque: "Volume (mL/dose) = dose (mg) ÷ concentração (mg/mL)",
+          },
+          {
+            titulo: "Passo 5: doses por dia e limites",
+            paragrafos: [
+              "Multiplique a dose pelo número de administrações ao dia e confira dois tetos: o limite em mg/kg/dia e o limite absoluto em mg/dia (que vale mesmo para criança pesada).",
+              "Ibuprofeno: teto de 40 mg/kg/dia. Paracetamol: faixa de 10 a 15 mg/kg por dose, teto de 60 mg/kg/dia e 3.000 mg/dia no catálogo. Amoxicilina: faixa de 12,5 a 25 mg/kg por dose, teto de 50 mg/kg/dia — 25 mg/kg três vezes ao dia (75 mg/kg/dia) já passa do teto.",
+            ],
+            itens: [
+              "Dose por administração dentro da faixa em mg/kg?",
+              "Total do dia dentro do limite em mg/kg/dia?",
+              "Total do dia dentro do limite absoluto em mg/dia?",
+              "Volume por dose administrável para a idade?",
+            ],
+          },
+          {
+            titulo: "Exemplo completo: amoxicilina",
+            paragrafos: [
+              "Criança de 20 kg, amoxicilina 20 mg/kg por dose, suspensão de 250 mg/5 mL (50 mg/mL), 2 vezes ao dia.",
+            ],
+            itens: [
+              "Dose: 20 mg/kg × 20 kg = 400 mg por dose.",
+              "Volume: 400 mg ÷ 50 mg/mL = 8 mL por dose.",
+              "Total do dia: 400 mg × 2 = 800 mg/dia = 40 mg/kg/dia (abaixo do teto de 50).",
+              "Conferência final: alergia a penicilina? Amoxicilina é betalactâmico — alergia registrada exige parar e revisar.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "u2-exercicios-1",
+        tipo: "exercicios",
+        titulo: "Exercícios: mg e mL por dose",
+        descricao: "Só conta: dose, concentração e volume.",
         exercicios: [
-          esc("u2l5e1", "Paracetamol 15 mg/kg para criança de 10 kg. Dose?",
+          esc("u2x1e1", "Paracetamol 15 mg/kg para criança de 10 kg. Dose?",
             ["15 mg", "100 mg", "150 mg", "300 mg"], 2,
             "15 mg/kg × 10 kg = 150 mg."),
-          num("u2l5e2", "Paracetamol 10 mg/kg para criança de 16 kg. Dose:",
-            160, "mg", "10 mg/kg × 16 kg = 160 mg."),
-          vf("u2l5e3", "No catálogo, o paracetamol tem limite de 60 mg/kg por dia.", true,
-            "15 mg/kg, 4 vezes ao dia, fecha exatamente nos 60 mg/kg/dia."),
-          esc("u2l5e4", "Paracetamol 15 mg/kg para criança de 20 kg. Dose?",
-            ["150 mg", "200 mg", "300 mg", "600 mg"], 2,
-            "15 mg/kg × 20 kg = 300 mg."),
-          num("u2l5e5", "Dipirona 10 mg/kg para criança de 12 kg. Dose:",
+          num("u2x1e2", "Ibuprofeno 10 mg/kg para criança de 12 kg. Dose:",
             120, "mg", "10 mg/kg × 12 kg = 120 mg."),
-          vf("u2l5e6", "Se cada dose está certa, passar do limite diário não é problema.", false,
-            "O limite diário protege contra acúmulo: dose certa também tem teto no dia."),
-        ],
-      },
-      {
-        id: "u2l6",
-        titulo: "Ibuprofeno",
-        descricao: "Faixa de 5 a 10 mg/kg, teto de 40 mg/kg/dia.",
-        exercicios: [
-          esc("u2l6e1", "Ibuprofeno 10 mg/kg para criança de 30 kg. Dose?",
-            ["100 mg", "200 mg", "300 mg", "600 mg"], 2,
-            "10 mg/kg × 30 kg = 300 mg."),
-          num("u2l6e2", "Ibuprofeno 10 mg/kg para criança de 12 kg. Dose:",
-            120, "mg", "10 mg/kg × 12 kg = 120 mg."),
-          esc("u2l6e3", "Dose de 120 mg na suspensão de 20 mg/mL (100 mg/5 mL). Volume?",
+          esc("u2x1e3", "Dose de 120 mg na suspensão de 100 mg/5 mL (20 mg/mL). Volume?",
             ["2 mL", "6 mL", "12 mL", "24 mL"], 1,
             "120 mg ÷ 20 mg/mL = 6 mL."),
-          vf("u2l6e4", "Ibuprofeno 10 mg/kg, 4 vezes ao dia, atinge o teto de 40 mg/kg/dia.", true,
-            "10 × 4 = 40 mg/kg/dia: no limite, sem passar."),
-          num("u2l6e5", "Ibuprofeno 5 mg/kg para criança de 20 kg. Dose:",
-            100, "mg", "5 mg/kg × 20 kg = 100 mg."),
-          esc("u2l6e6", "Resultado de 15 mL por dose de ibuprofeno. Melhor conduta?",
-            ["Administrar assim mesmo", "Conferir apresentação mais concentrada",
-             "Reduzir a dose pela metade", "Ignorar o volume"], 1,
-            "Volume alto dificulta a administração; gotas mais concentradas ajudam."),
-        ],
-      },
-      {
-        id: "u2l7",
-        titulo: "Amoxicilina",
-        descricao: "Faixa de 12,5 a 25 mg/kg por dose, teto de 50 mg/kg/dia.",
-        exercicios: [
-          esc("u2l7e1", "Amoxicilina 25 mg/kg para criança de 20 kg. Dose?",
-            ["250 mg", "400 mg", "500 mg", "1.000 mg"], 2,
-            "25 mg/kg × 20 kg = 500 mg."),
-          num("u2l7e2", "Amoxicilina 12,5 mg/kg para criança de 16 kg. Dose:",
+          num("u2x1e4", "Amoxicilina 12,5 mg/kg para criança de 16 kg. Dose:",
             200, "mg", "12,5 mg/kg × 16 kg = 200 mg."),
-          esc("u2l7e3", "Dose de 250 mg na suspensão de 50 mg/mL (250 mg/5 mL). Volume?",
+          esc("u2x1e5", "Dose de 250 mg na suspensão de 250 mg/5 mL (50 mg/mL). Volume?",
             ["2,5 mL", "5 mL", "10 mL", "25 mL"], 1,
             "250 mg ÷ 50 mg/mL = 5 mL."),
-          vf("u2l7e4", "Amoxicilina 25 mg/kg, 3 vezes ao dia, está dentro do teto de 50 mg/kg/dia.", false,
-            "25 × 3 = 75 mg/kg/dia: passa do teto de 50."),
-          num("u2l7e5", "Amoxicilina 20 mg/kg para criança de 10 kg. Dose:",
-            200, "mg", "20 mg/kg × 10 kg = 200 mg."),
-          esc("u2l7e6", "Alergia registrada a penicilina e prescrição de amoxicilina. O que fazer?",
-            ["Calcular normalmente", "Parar e revisar: risco de reação cruzada",
-             "Dobrar a dose", "Trocar só a apresentação"], 1,
-            "Amoxicilina é betalactâmico: alergia a penicilina exige revisão antes de tudo."),
+          num("u2x1e6", "Dose de 150 mg, concentração de 200 mg/mL. Volume por dose:",
+            0.75, "mL", "150 mg ÷ 200 mg/mL = 0,75 mL."),
         ],
       },
       {
-        id: "u2l8",
-        titulo: "Limites diários e absolutos",
-        descricao: "O teto que protege mesmo quando a dose parece certa.",
+        id: "u2-exercicios-2",
+        tipo: "exercicios",
+        titulo: "Exercícios: limites do dia",
+        descricao: "Teto em mg/kg/dia e limite absoluto.",
         exercicios: [
-          vf("u2l8e1", "O limite absoluto (mg/dia) vale mesmo para criança pesada.", true,
-            "Passou do peso em que o mg/kg atinge o teto, quem manda é o teto."),
-          esc("u2l8e2", "No catálogo, qual o limite absoluto diário do paracetamol?",
+          vf("u2x2e1", "Ibuprofeno 10 mg/kg, 4 vezes ao dia, atinge o teto de 40 mg/kg/dia.", true,
+            "10 × 4 = 40 mg/kg/dia: no limite, sem passar."),
+          vf("u2x2e2", "Amoxicilina 25 mg/kg, 3 vezes ao dia, está dentro do teto de 50 mg/kg/dia.", false,
+            "25 × 3 = 75 mg/kg/dia: passa do teto de 50."),
+          num("u2x2e3", "Ibuprofeno 10 mg/kg, 3 vezes ao dia. Total diário:",
+            30, "mg/kg/dia", "10 mg/kg × 3 doses = 30 mg/kg/dia, abaixo do teto de 40."),
+          esc("u2x2e4", "No catálogo, qual o limite absoluto diário do paracetamol?",
             ["600 mg", "1.500 mg", "3.000 mg", "10.000 mg"], 2,
             "Paracetamol: máximo de 3.000 mg por dia no catálogo do app."),
-          num("u2l8e3", "Ibuprofeno 10 mg/kg, 3 vezes ao dia. Total diário:",
-            30, "mg/kg/dia", "10 mg/kg × 3 doses = 30 mg/kg/dia, abaixo do teto de 40."),
-          vf("u2l8e4", "Arredondar tubetes para cima é seguro porque a diferença é pequena.", false,
-            "Tubete sempre arredonda para baixo: nunca passar do limite."),
-          esc("u2l8e5", "Dose acima do máximo permitido: o que o OdontoFarma faz?",
-            ["Calcula mesmo assim", "Bloqueia o cálculo e avisa",
-             "Reduz sozinho sem avisar", "Salva no histórico"], 1,
-            "Acima do limite, o cálculo é bloqueado por segurança."),
-          num("u2l8e6", "Paracetamol 150 mg por dose, 4 vezes ao dia. Total no dia:",
+          num("u2x2e5", "Paracetamol 150 mg por dose, 4 vezes ao dia. Total no dia:",
             600, "mg/dia", "150 mg × 4 doses = 600 mg no dia."),
+          vf("u2x2e6", "O limite absoluto (mg/dia) vale mesmo para criança pesada.", true,
+            "Passou do peso em que o mg/kg atinge o teto, quem manda é o teto."),
         ],
       },
     ],
   },
   {
     id: "unidade-3",
-    titulo: "Unidade 3 · Anestésicos locais",
-    descricao: "Lidocaína, tubetes, epinefrina e os outros anestésicos.",
-    licoes: [
+    titulo: "Unidade 3 · Como fazer a conta de anestésico",
+    descricao:
+      "Dose máxima em mg/kg, concentração %, mg por tubete, arredondamento para baixo e limite do vasoconstritor.",
+    etapas: [
       {
-        id: "u3l9",
-        titulo: "Lidocaína: dose máxima",
-        descricao: "O clássico 4,4 mg/kg com teto de 300 mg.",
-        exercicios: [
-          esc("u3l9e1", "Qual a dose máxima da lidocaína com epinefrina?",
-            ["2,2 mg/kg", "4,4 mg/kg", "7 mg/kg", "10 mg/kg"], 1,
-            "Lidocaína com epinefrina: máximo de 4,4 mg/kg."),
-          num("u3l9e2", "Criança de 30 kg. Dose máxima de lidocaína:",
-            132, "mg", "4,4 mg/kg × 30 kg = 132 mg."),
-          vf("u3l9e3", "Lidocaína 2% tem 20 mg/mL.", true,
-            "2% × 10 = 20 mg/mL."),
-          esc("u3l9e4", "Criança de 10 kg. Dose máxima de lidocaína?",
-            ["22 mg", "44 mg", "88 mg", "132 mg"], 1,
-            "4,4 mg/kg × 10 kg = 44 mg."),
-          num("u3l9e5", "Criança de 20 kg. Dose máxima de lidocaína:",
-            88, "mg", "4,4 mg/kg × 20 kg = 88 mg."),
-          vf("u3l9e6", "A lidocaína também tem teto absoluto de 300 mg por procedimento.", true,
-            "Mesmo em paciente pesado, não passa de 300 mg."),
+        id: "u3-explicacao",
+        tipo: "explicacao",
+        titulo: "A conta de anestésico, passo a passo",
+        descricao: "Do limite em mg até quantos tubetes cabem.",
+        paginas: [
+          {
+            titulo: "Passo 1: dose máxima pelo peso",
+            paragrafos: [
+              "Anestésico local também é dose por peso — mas aqui a conta é de limite máximo, não de dose alvo. Cada sal tem seu teto em mg/kg e, em geral, um teto absoluto por procedimento.",
+              "Lidocaína com epinefrina: máximo de 4,4 mg/kg, com teto absoluto de 300 mg. Articaína: 7 mg/kg. Mepivacaína: 4,4 mg/kg. Prilocaína: 6 mg/kg.",
+            ],
+            destaque: "Exemplo: lidocaína, criança de 30 kg → 4,4 mg/kg × 30 kg = 132 mg no máximo.",
+          },
+          {
+            titulo: "Passo 2: concentração em % vira mg/mL",
+            paragrafos: [
+              "A concentração do anestésico vem em porcentagem. A conversão é simples: 1% = 10 mg/mL. Então lidocaína 2% tem 20 mg/mL, articaína 4% tem 40 mg/mL e mepivacaína 3% tem 30 mg/mL.",
+              "Com a concentração, dá para saber o volume máximo: 132 mg ÷ 20 mg/mL = 6,6 mL.",
+            ],
+            destaque: "mg/mL = % × 10 · Volume máximo (mL) = limite (mg) ÷ concentração (mg/mL)",
+          },
+          {
+            titulo: "Passo 3: mg por tubete e arredondar para baixo",
+            paragrafos: [
+              "O tubete odontológico tem 1,8 mL. Na lidocaína 2%: 20 mg/mL × 1,8 mL = 36 mg por tubete.",
+              "Tubetes que cabem: 132 mg ÷ 36 mg = 3,67. Como tubete não se arredonda para cima — isso passaria do limite — o máximo é 3 tubetes inteiros. Em criança de 8 kg, o limite é 35,2 mg: um único tubete inteiro (36 mg) já passaria. Atenção redobrada nos pequenos.",
+            ],
+            destaque: "Tubetes = limite (mg) ÷ mg por tubete, sempre arredondando para baixo.",
+          },
+          {
+            titulo: "Passo 4: o limite do vasoconstritor",
+            paragrafos: [
+              "Quando o anestésico tem vasoconstritor, ele também tem teto. A epinefrina tem limite de 0,2 mg por procedimento. Na diluição 1:100.000 (0,01 mg/mL), cada tubete de 1,8 mL tem 0,018 mg — pelo vasoconstritor caberiam cerca de 11 tubetes.",
+              "Vale sempre o menor dos dois limites: no exemplo dos 30 kg, quem manda é o sal anestésico (3 tubetes), não a epinefrina (11 tubetes). E se usar dois anestésicos no mesmo procedimento, a toxicidade dos sais se soma e precisa ser conferida em conjunto.",
+            ],
+          },
+          {
+            titulo: "Exemplo completo: lidocaína 30 kg",
+            paragrafos: ["Criança de 30 kg, lidocaína 2% com epinefrina 1:100.000:"],
+            itens: [
+              "Limite do sal: 4,4 mg/kg × 30 kg = 132 mg (abaixo do teto de 300 mg).",
+              "Concentração: 2% = 20 mg/mL → volume máximo de 6,6 mL.",
+              "Por tubete: 20 mg/mL × 1,8 mL = 36 mg → 132 ÷ 36 = 3,67 → até 3 tubetes.",
+              "Epinefrina: limite de 0,2 mg ≈ 11 tubetes — quem manda é o sal anestésico.",
+              "Na prática: aspirar antes de injetar, injetar devagar e registrar quantos tubetes foram usados.",
+            ],
+          },
         ],
       },
       {
-        id: "u3l10",
-        titulo: "Tubetes sem passar do limite",
-        descricao: "36 mg por tubete e arredondamento para baixo.",
+        id: "u3-exercicios-1",
+        tipo: "exercicios",
+        titulo: "Exercícios: limite e tubetes",
+        descricao: "Só conta: mg/kg, % e tubetes.",
         exercicios: [
-          esc("u3l10e1", "Limite de 132 mg, tubete de 36 mg. Quantos tubetes inteiros?",
+          esc("u3x1e1", "Qual a dose máxima da lidocaína com epinefrina?",
+            ["2,2 mg/kg", "4,4 mg/kg", "7 mg/kg", "10 mg/kg"], 1,
+            "Lidocaína com epinefrina: máximo de 4,4 mg/kg."),
+          num("u3x1e2", "Criança de 30 kg. Dose máxima de lidocaína:",
+            132, "mg", "4,4 mg/kg × 30 kg = 132 mg."),
+          esc("u3x1e3", "Limite de 132 mg, tubete de 36 mg. Quantos tubetes inteiros?",
             ["2", "3", "4", "5"], 1,
             "132 ÷ 36 = 3,67 → até 3 tubetes, arredondando para baixo."),
-          num("u3l10e2", "Limite de 88 mg (20 kg), tubete de 36 mg. Tubetes inteiros:",
-            2, "tubetes", "88 ÷ 36 = 2,44 → até 2 tubetes."),
-          vf("u3l10e3", "Tubetes sempre arredondam para baixo.", true,
-            "Arredondar para cima passaria do limite de segurança."),
-          esc("u3l10e4", "Um tubete de lidocaína 2% (1,8 mL) contém quantos mg?",
+          num("u3x1e4", "Criança de 20 kg. Dose máxima de lidocaína:",
+            88, "mg", "4,4 mg/kg × 20 kg = 88 mg."),
+          esc("u3x1e5", "Um tubete de lidocaína 2% (1,8 mL) contém quantos mg?",
             ["18 mg", "20 mg", "36 mg", "72 mg"], 2,
             "20 mg/mL × 1,8 mL = 36 mg por tubete."),
-          num("u3l10e5", "Limite de 66 mg (15 kg), tubete de 36 mg. Tubetes inteiros:",
-            1, "tubete", "66 ÷ 36 = 1,83 → até 1 tubete."),
-          esc("u3l10e6", "Criança de 8 kg: limite de 35,2 mg. Tubetes inteiros de 36 mg?",
+          esc("u3x1e6", "Criança de 8 kg: limite de 35,2 mg. Tubetes inteiros de 36 mg?",
             ["0", "1", "2", "3"], 0,
             "Um tubete inteiro (36 mg) já passaria de 35,2 mg: atenção redobrada."),
         ],
       },
       {
-        id: "u3l11",
-        titulo: "Epinefrina: o outro limite",
-        descricao: "Vasoconstritor também tem teto: 0,2 mg.",
+        id: "u3-exercicios-2",
+        tipo: "exercicios",
+        titulo: "Exercícios: vasoconstritor e outros sais",
+        descricao: "Epinefrina, articaína, mepivacaína e prilocaína.",
         exercicios: [
-          esc("u3l11e1", "Qual o limite de epinefrina por procedimento?",
+          esc("u3x2e1", "Qual o limite de epinefrina por procedimento?",
             ["0,02 mg", "0,2 mg", "2 mg", "20 mg"], 1,
             "Epinefrina: máximo de 0,2 mg por procedimento."),
-          num("u3l11e2", "Pelo limite da epinefrina (0,2 mg), quantos tubetes de lidocaína 1:100.000 cabem?",
+          num("u3x2e2", "Pelo limite da epinefrina (0,2 mg), quantos tubetes de lidocaína 1:100.000 cabem?",
             11, "tubetes", "Cada tubete tem 0,018 mg; 0,2 ÷ 0,018 ≈ 11 tubetes."),
-          vf("u3l11e3", "Vale o menor limite entre o sal anestésico e o vasoconstritor.", true,
+          vf("u3x2e3", "Vale o menor limite entre o sal anestésico e o vasoconstritor.", true,
             "Quem manda é o limite mais restritivo dos dois."),
-          esc("u3l11e4", "Epinefrina 1:100.000 equivale a…",
-            ["0,01 mg/mL", "0,1 mg/mL", "1 mg/mL", "10 mg/mL"], 0,
-            "1 g em 100.000 mL = 0,01 mg/mL."),
-          num("u3l11e5", "3 tubetes com 0,018 mg de epinefrina cada. Total de epinefrina:",
-            0.054, "mg", "3 × 0,018 mg = 0,054 mg, bem abaixo de 0,2 mg.", 0.001),
-          vf("u3l11e6", "Se o sal anestésico está dentro do limite, o vasoconstritor pode ser ignorado.", false,
-            "Os dois limites precisam ser conferidos, sempre."),
+          esc("u3x2e4", "Articaína: máximo de 7 mg/kg. Criança de 20 kg, limite?",
+            ["70 mg", "100 mg", "140 mg", "280 mg"], 2,
+            "7 mg/kg × 20 kg = 140 mg."),
+          num("u3x2e5", "Prilocaína: máximo de 6 mg/kg. Criança de 20 kg, limite:",
+            120, "mg", "6 mg/kg × 20 kg = 120 mg."),
+          vf("u3x2e6", "Usar dois anestésicos no mesmo procedimento exige somar a toxicidade.", true,
+            "A dose acumulada dos sais precisa ser conferida em conjunto."),
+        ],
+      },
+    ],
+  },
+  {
+    id: "unidade-4",
+    titulo: "Unidade 4 · Checklist: antes, durante e depois",
+    descricao:
+      "O que verificar antes de calcular, durante o procedimento e depois dele.",
+    etapas: [
+      {
+        id: "u4-explicacao",
+        tipo: "explicacao",
+        titulo: "Checklist completo em três momentos",
+        descricao: "Antes, durante e depois — sem pular nenhuma conferência.",
+        paginas: [
+          {
+            titulo: "ANTES: preparar e conferir",
+            paragrafos: [
+              "A maior parte dos erros nasce antes da conta, com dado errado ou faltando. Antes de calcular qualquer dose, confira:",
+            ],
+            itens: [
+              "Peso atual da criança e data da última pesagem (mais de 90 dias: repesar ou confirmar).",
+              "Idade e condições clínicas relevantes (asma, cardiopatia, doença hepática/renal etc.).",
+              "Alergias registradas — em especial a penicilina/betalactâmicos e a anestésicos.",
+              "Medicamentos em uso, para evitar duplicação e interação.",
+              "Bula/catálogo: faixa em mg/kg, limites diário e absoluto, apresentação e concentração.",
+              "Conta feita e conferida: mg/dose, mL/dose e, no anestésico, tubetes máximos.",
+            ],
+          },
+          {
+            titulo: "DURANTE: executar com segurança",
+            paragrafos: [
+              "Com a conta conferida, a execução também tem checklist — principalmente na anestesia local:",
+            ],
+            itens: [
+              "Conferir de novo dose e número máximo de tubetes antes de começar.",
+              "Aspirar antes de injetar, para evitar injeção intravascular.",
+              "Injetar devagar, observando a criança o tempo todo.",
+              "Contar os tubetes usados e não passar do limite calculado.",
+              "Observar sinais de reação: agitação, palidez, tremor, alteração de consciência.",
+              "Se algo sair do esperado: parar, monitorar e seguir o protocolo de urgência.",
+            ],
+          },
+          {
+            titulo: "DEPOIS: registrar e orientar",
+            paragrafos: [
+              "O cuidado não termina quando o procedimento acaba. Depois, feche o ciclo:",
+            ],
+            itens: [
+              "Registrar no prontuário/histórico: medicamento ou anestésico, dose em mg, volume e tubetes usados.",
+              "Orientar o responsável: dose em mL, horários, duração e como medir (seringa dosadora).",
+              "Alertar sobre dormência: não morder lábio/bochecha enquanto o anestésico age.",
+              "Explicar sinais de alerta e quando procurar atendimento.",
+              "Agendar retorno e deixar a receita/orientação por escrito.",
+            ],
+          },
+          {
+            titulo: "Resumo: os três momentos",
+            paragrafos: ["Guarde o checklist em uma frase por momento:"],
+            itens: [
+              "ANTES: peso e data, idade, alergias, condições, medicamentos em uso e bula conferida.",
+              "DURANTE: dose/tubetes reconferidos, aspirar, injetar devagar e observar a criança.",
+              "DEPOIS: registrar tudo, orientar o responsável, sinais de alerta e retorno marcado.",
+            ],
+            destaque: "Conta certa + checklist completo = criança segura.",
+          },
         ],
       },
       {
-        id: "u3l12",
-        titulo: "Outros anestésicos",
-        descricao: "Articaína, mepivacaína e prilocaína.",
+        id: "u4-exercicios-1",
+        tipo: "exercicios",
+        titulo: "Exercícios: checklist do antes",
+        descricao: "O que verificar antes de calcular e prescrever.",
         exercicios: [
-          esc("u3l12e1", "Articaína: máximo de 7 mg/kg. Criança de 20 kg, limite?",
-            ["70 mg", "100 mg", "140 mg", "280 mg"], 2,
-            "7 mg/kg × 20 kg = 140 mg."),
-          num("u3l12e2", "Mepivacaína: máximo de 4,4 mg/kg. Criança de 10 kg, limite:",
-            44, "mg", "4,4 mg/kg × 10 kg = 44 mg."),
-          vf("u3l12e3", "A mepivacaína 3% do catálogo não tem vasoconstritor.", true,
-            "Mepivacaína 3% sem vasoconstritor: só o limite do sal."),
-          esc("u3l12e4", "Prilocaína: máximo de 6 mg/kg. Criança de 20 kg, limite?",
-            ["60 mg", "90 mg", "120 mg", "240 mg"], 2,
-            "6 mg/kg × 20 kg = 120 mg."),
-          num("u3l12e5", "Articaína 4%: concentração em mg/mL:",
-            40, "mg/mL", "4% × 10 = 40 mg/mL."),
-          vf("u3l12e6", "Usar dois anestésicos no mesmo procedimento exige somar a toxicidade.", true,
-            "A dose acumulada dos sais precisa ser conferida em conjunto."),
+          esc("u4x1e1", "Antes de calcular a dose, qual dado é indispensável?",
+            ["Altura da criança", "Peso atual e data da pesagem",
+             "Tipo sanguíneo", "Nome da escola"], 1,
+            "Sem peso atual e data da pesagem, a conta não é confiável."),
+          vf("u4x1e2", "Alergia a penicilina registrada permite prescrever amoxicilina normalmente.", false,
+            "Amoxicilina é betalactâmico: alergia exige parar e revisar antes de tudo."),
+          esc("u4x1e3", "Pesagem com mais de 90 dias. Conduta correta?",
+            ["Usar o peso mesmo assim", "Confirmar/repesar antes de calcular",
+             "Usar a idade no lugar", "Dobrar a dose por segurança"], 1,
+            "Peso antigo invalida a conta: confirme o peso atual."),
+          vf("u4x1e4", "Medicamentos em uso devem ser conferidos para evitar duplicação e interação.", true,
+            "Ex.: outro antitérmico em casa pode duplicar o paracetamol do dia."),
+          esc("u4x1e5", "Na bula/catálogo, o que conferir antes da conta?",
+            ["Só o nome comercial", "Faixa em mg/kg, limites e concentração da apresentação",
+             "Só o preço", "A cor da embalagem"], 1,
+            "mg/kg, tetos diário/absoluto e concentração são os dados da conta."),
+          vf("u4x1e6", "Condições como asma e cardiopatia não influenciam a escolha do anestésico.", false,
+            "Condições clínicas influenciam sal, vasoconstritor e limites: conferir sempre."),
+        ],
+      },
+      {
+        id: "u4-exercicios-2",
+        tipo: "exercicios",
+        titulo: "Exercícios: durante e depois",
+        descricao: "Execução segura, registro e orientação.",
+        exercicios: [
+          esc("u4x2e1", "Antes de injetar o anestésico, o que fazer?",
+            ["Injetar rápido", "Aspirar para evitar injeção intravascular",
+             "Usar todos os tubetes separados", "Não observar a criança"], 1,
+            "Aspiração prévia é etapa básica de segurança na anestesia local."),
+          vf("u4x2e2", "Injetar devagar e observar a criança reduz o risco de reação grave passar despercebida.", true,
+            "Velocidade e observação permitem parar cedo se algo sair do esperado."),
+          esc("u4x2e3", "Limite calculado: 3 tubetes. Já foram usados 3 e ainda falta anestesiar. Conduta?",
+            ["Usar mais um, é pouquinho", "Parar: não passar do limite calculado",
+             "Trocar de sal sem somar toxicidade", "Ignorar a conta"], 1,
+            "O limite é teto, não sugestão: não se passa dele."),
+          vf("u4x2e4", "Depois do procedimento, registrar dose e tubetes usados é opcional.", false,
+            "Registro completo protege a criança, o próximo profissional e você."),
+          esc("u4x2e5", "Qual orientação ao responsável é essencial após a anestesia?",
+            ["Pode morder o lábio à vontade", "Não morder lábio/bochecha enquanto estiver dormente",
+             "Não precisa de retorno", "Repetir a dose em casa"], 1,
+            "Mordida em tecido dormente é lesão clássica pós-anestesia em criança."),
+          esc("u4x2e6", "Na receita/orientação para casa, o que não pode faltar?",
+            ["Só o nome do remédio", "Dose em mL, horários, duração e sinais de alerta",
+             "O endereço da farmácia", "A dose em mg/kg apenas"], 1,
+            "Responsável precisa saber quanto dar (mL), quando, por quanto tempo e quando voltar."),
         ],
       },
     ],
   },
 ];
 
-export const LICOES: Licao[] = TRILHA.flatMap((u) => u.licoes);
+/** Todas as etapas na ordem da trilha (explicações e exercícios). */
+export const ETAPAS: Etapa[] = TRILHA.flatMap((u) => u.etapas);
 
 /** 18 frases de comemoração/incentivo, sorteadas sem repetir a última. */
 export const FRASES_COMEMORACAO: string[] = [
@@ -382,18 +558,18 @@ export const FRASES_COMEMORACAO: string[] = [
   "Você fez de novo! Constância é o seu superpoder.",
 ];
 
-/** Frases para quando a pessoa tenta sair no meio da lição. */
+/** Frases para quando a pessoa tenta sair no meio da etapa. */
 export const FRASES_SAIR: string[] = [
   "Você está quase lá! Vai desistir bem agora?",
   "Sair agora apaga o progresso desta lição… tem certeza?",
   "Falta tão pouquinho! Seu XP está te esperando no final.",
   "A criança do próximo exercício conta com você. Fica mais um pouco?",
   "Quase lá! Terminar leva menos tempo que recomeçar depois.",
-  "Seu streak está olhando para você com olhinhos de cachorro abandonado.",
-  "Não joga fora esse progresso todo, vai. Só mais alguns exercícios!",
+  "Não joga fora esse progresso todo, vai. Só mais um pouquinho!",
   "Você já passou da parte difícil. O final é a parte boa!",
   "Sair agora? Logo você, que estava indo tão bem?",
   "Pensa no confete te esperando no final da lição. Fica!",
+  "Cada lição concluída é uma criança mais segura. Continua!",
 ];
 
 /** Sorteia uma frase evitando repetir a última exibida. */
@@ -406,7 +582,6 @@ export function sortearFrase(frases: string[], ultima?: string | null): string {
 export interface ProgressoTrilha {
   xp: number;
   concluidas: Record<string, { acertos: number; total: number; xp: number; em: string }>;
-  streak: { dias: number; ultimoDia: string | null };
   ultimaFrase: string | null;
   ultimaFraseSair: string | null;
 }
@@ -414,12 +589,13 @@ export interface ProgressoTrilha {
 export const PROGRESSO_VAZIO: ProgressoTrilha = {
   xp: 0,
   concluidas: {},
-  streak: { dias: 0, ultimoDia: null },
   ultimaFrase: null,
   ultimaFraseSair: null,
 };
 
-const CHAVE_PROGRESSO = "odontofarma:trilha:v1";
+// v2: currículo novo (explicações + exercícios, sem streak). Progresso da
+// trilha anterior (v1) é descartado com segurança, sem quebrar a tela.
+const CHAVE_PROGRESSO = "odontofarma:trilha:v2";
 
 export function carregarProgresso(): ProgressoTrilha {
   if (typeof window === "undefined") return PROGRESSO_VAZIO;
@@ -427,10 +603,13 @@ export function carregarProgresso(): ProgressoTrilha {
     const bruto = window.localStorage.getItem(CHAVE_PROGRESSO);
     if (!bruto) return PROGRESSO_VAZIO;
     const parsed = JSON.parse(bruto) as Partial<ProgressoTrilha>;
+    const idsValidos = new Set(ETAPAS.map((e) => e.id));
+    const concluidas = Object.fromEntries(
+      Object.entries(parsed.concluidas ?? {}).filter(([id]) => idsValidos.has(id))
+    );
     return {
       xp: parsed.xp ?? 0,
-      concluidas: parsed.concluidas ?? {},
-      streak: parsed.streak ?? { dias: 0, ultimoDia: null },
+      concluidas,
       ultimaFrase: parsed.ultimaFrase ?? null,
       ultimaFraseSair: parsed.ultimaFraseSair ?? null,
     };
@@ -448,30 +627,17 @@ export function salvarProgresso(p: ProgressoTrilha) {
   }
 }
 
-/** Lição liberada: a primeira, ou a anterior concluída. */
-export function licaoLiberada(progresso: ProgressoTrilha, indice: number): boolean {
+/** Etapa liberada: a primeira, ou a anterior concluída. */
+export function etapaLiberada(progresso: ProgressoTrilha, indice: number): boolean {
   if (indice <= 0) return true;
-  const anterior = LICOES[indice - 1];
+  const anterior = ETAPAS[indice - 1];
   return !!anterior && !!progresso.concluidas[anterior.id];
 }
 
-/** XP da lição: 10 por acerto + 20 de bônus se gabaritar. */
+/** XP fixo ao concluir uma etapa só de explicação. */
+export const XP_EXPLICACAO = 30;
+
+/** XP de exercícios: 10 por acerto + 20 de bônus se gabaritar. */
 export function xpDaLicao(acertos: number, total: number): number {
   return acertos * 10 + (total > 0 && acertos === total ? 20 : 0);
-}
-
-/** Atualiza a sequência de dias (streak) ao concluir uma lição hoje. */
-export function atualizarStreak(
-  streak: ProgressoTrilha["streak"],
-  hoje = new Date()
-): ProgressoTrilha["streak"] {
-  const dia = hoje.toLocaleDateString("en-CA");
-  if (streak.ultimoDia === dia) return streak;
-  const ontem = new Date(hoje);
-  ontem.setDate(ontem.getDate() - 1);
-  const diaOntem = ontem.toLocaleDateString("en-CA");
-  return {
-    dias: streak.ultimoDia === diaOntem ? streak.dias + 1 : 1,
-    ultimoDia: dia,
-  };
 }

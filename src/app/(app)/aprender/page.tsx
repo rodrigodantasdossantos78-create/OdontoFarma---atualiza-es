@@ -13,28 +13,31 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  ETAPAS,
   FRASES_COMEMORACAO,
   FRASES_SAIR,
-  LICOES,
   PROGRESSO_VAZIO,
   TRILHA,
-  atualizarStreak,
+  XP_EXPLICACAO,
   carregarProgresso,
-  licaoLiberada,
+  etapaLiberada,
   salvarProgresso,
   sortearFrase,
   xpDaLicao,
-  type Licao,
+  type Etapa,
   type ProgressoTrilha,
 } from "@/lib/trilha";
 import { fmtNumero } from "@/lib/calculos";
 import {
+  BookOpen,
   Check,
+  ChevronLeft,
   ChevronRight,
-  Flame,
   Heart,
+  Lightbulb,
+  ListChecks,
   Lock,
-  Play,
+  PencilLine,
   RotateCcw,
   Sparkles,
   Star,
@@ -102,7 +105,7 @@ export default function AprenderPage() {
   const router = useRouter();
   const [progresso, setProgresso] = useState<ProgressoTrilha>(PROGRESSO_VAZIO);
   const [carregado, setCarregado] = useState(false);
-  const [licaoAtual, setLicaoAtual] = useState<Licao | null>(null);
+  const [etapaAtual, setEtapaAtual] = useState<Etapa | null>(null);
   const [indice, setIndice] = useState(0);
   const [selecionada, setSelecionada] = useState<number | null>(null);
   const [respostaTexto, setRespostaTexto] = useState("");
@@ -113,6 +116,7 @@ export default function AprenderPage() {
     xp: number;
     acertos: number;
     total: number;
+    explicacao: boolean;
   }>(null);
   const [querSair, setQuerSair] = useState<null | { frase: string; destino?: string }>(null);
 
@@ -126,11 +130,18 @@ export default function AprenderPage() {
     salvarProgresso(p);
   }, []);
 
-  const totalConcluidas = Object.keys(progresso.concluidas).length;
-  const exercicio = licaoAtual?.exercicios[indice];
+  const totalConcluidas = ETAPAS.filter((e) => progresso.concluidas[e.id]).length;
+  const exercicio =
+    etapaAtual?.tipo === "exercicios" ? etapaAtual.exercicios?.[indice] : undefined;
+  const pagina =
+    etapaAtual?.tipo === "explicacao" ? etapaAtual.paginas?.[indice] : undefined;
+  const totalPassos =
+    etapaAtual?.tipo === "explicacao"
+      ? (etapaAtual.paginas?.length ?? 0)
+      : (etapaAtual?.exercicios?.length ?? 0);
 
-  const iniciarLicao = (licao: Licao) => {
-    setLicaoAtual(licao);
+  const iniciarEtapa = (etapa: Etapa) => {
+    setEtapaAtual(etapa);
     setIndice(0);
     setSelecionada(null);
     setRespostaTexto("");
@@ -148,9 +159,9 @@ export default function AprenderPage() {
     [persistir, progresso]
   );
 
-  // Intercepta cliques em links internos durante a lição (menu lateral etc.).
+  // Intercepta cliques em links internos durante a etapa (menu lateral etc.).
   useEffect(() => {
-    if (!licaoAtual || concluida) return;
+    if (!etapaAtual || concluida) return;
     const aoClicar = (e: MouseEvent) => {
       const alvo = (e.target as HTMLElement).closest("a[href]");
       if (!alvo) return;
@@ -162,7 +173,34 @@ export default function AprenderPage() {
     };
     document.addEventListener("click", aoClicar, true);
     return () => document.removeEventListener("click", aoClicar, true);
-  }, [licaoAtual, concluida, pedirSair]);
+  }, [etapaAtual, concluida, pedirSair]);
+
+  const concluirEtapa = (xp: number, acertosFinais: number, total: number) => {
+    if (!etapaAtual) return;
+    const anterior = progresso.concluidas[etapaAtual.id];
+    const frase = sortearFrase(FRASES_COMEMORACAO, progresso.ultimaFrase);
+    persistir({
+      ...progresso,
+      xp: progresso.xp + (anterior ? Math.max(0, xp - anterior.xp) : xp),
+      concluidas: {
+        ...progresso.concluidas,
+        [etapaAtual.id]: {
+          acertos: Math.max(acertosFinais, anterior?.acertos ?? 0),
+          total,
+          xp: Math.max(xp, anterior?.xp ?? 0),
+          em: new Date().toLocaleDateString("en-CA"),
+        },
+      },
+      ultimaFrase: frase,
+    });
+    setConcluida({
+      frase,
+      xp,
+      acertos: acertosFinais,
+      total,
+      explicacao: etapaAtual.tipo === "explicacao",
+    });
+  };
 
   const verificar = () => {
     if (!exercicio || verificado !== null) return;
@@ -180,42 +218,32 @@ export default function AprenderPage() {
     if (certo) setAcertos((a) => a + 1);
   };
 
-  const avancar = () => {
-    if (!licaoAtual) return;
-    if (indice + 1 < licaoAtual.exercicios.length) {
+  const avancarExercicio = () => {
+    if (!etapaAtual?.exercicios) return;
+    if (indice + 1 < etapaAtual.exercicios.length) {
       setIndice(indice + 1);
       setSelecionada(null);
       setRespostaTexto("");
       setVerificado(null);
       return;
     }
-    // Fim da lição: salva progresso, XP e streak; comemora com confetes.
-    const total = licaoAtual.exercicios.length;
-    const xp = xpDaLicao(acertos, total);
-    const anterior = progresso.concluidas[licaoAtual.id];
-    const frase = sortearFrase(FRASES_COMEMORACAO, progresso.ultimaFrase);
-    persistir({
-      ...progresso,
-      xp: progresso.xp + (anterior ? Math.max(0, xp - anterior.xp) : xp),
-      concluidas: {
-        ...progresso.concluidas,
-        [licaoAtual.id]: {
-          acertos: Math.max(acertos, anterior?.acertos ?? 0),
-          total,
-          xp: Math.max(xp, anterior?.xp ?? 0),
-          em: new Date().toLocaleDateString("en-CA"),
-        },
-      },
-      streak: atualizarStreak(progresso.streak),
-      ultimaFrase: frase,
-    });
-    setConcluida({ frase, xp, acertos, total });
+    const total = etapaAtual.exercicios.length;
+    concluirEtapa(xpDaLicao(acertos, total), acertos, total);
+  };
+
+  const avancarPagina = () => {
+    if (!etapaAtual?.paginas) return;
+    if (indice + 1 < etapaAtual.paginas.length) {
+      setIndice(indice + 1);
+      return;
+    }
+    concluirEtapa(XP_EXPLICACAO, etapaAtual.paginas.length, etapaAtual.paginas.length);
   };
 
   const sairMesmoAssim = () => {
     const destino = querSair?.destino;
     setQuerSair(null);
-    setLicaoAtual(null);
+    setEtapaAtual(null);
     setConcluida(null);
     if (destino) router.push(destino);
   };
@@ -227,43 +255,197 @@ export default function AprenderPage() {
       : selecionada !== null;
   }, [exercicio, respostaTexto, selecionada]);
 
-  // ---------- Tela da lição ----------
-  if (licaoAtual && exercicio) {
-    const progressoLicao = ((indice + (verificado !== null ? 1 : 0)) /
-      licaoAtual.exercicios.length) * 100;
+  // Janelas compartilhadas: conclusão (confete/frases) e sair no meio.
+  const janelas = etapaAtual && (
+    <>
+      {/* Janela de conclusão com comemoração */}
+      <Dialog open={!!concluida} onOpenChange={() => {}}>
+        <DialogContent className="sm:max-w-md" showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Trophy className="size-6 text-amber-400" />
+              {concluida?.explicacao ? "Explicação concluída!" : "Lição concluída!"}
+            </DialogTitle>
+          </DialogHeader>
+          {concluida && (
+            <div className="flex flex-col gap-4">
+              <p className="text-lg font-medium leading-snug">{concluida.frase}</p>
+              <div className={`grid gap-3 ${concluida.explicacao ? "grid-cols-1" : "grid-cols-2"}`}>
+                <div className="rounded-2xl border border-primary/30 bg-primary/10 p-4 text-center">
+                  <p className="flex items-center justify-center gap-1 text-2xl font-bold">
+                    <Star className="size-5 text-primary" /> +{concluida.xp}
+                  </p>
+                  <p className="text-xs text-muted-foreground">XP ganho</p>
+                </div>
+                {!concluida.explicacao && (
+                  <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-center">
+                    <p className="text-2xl font-bold">
+                      {concluida.acertos}/{concluida.total}
+                    </p>
+                    <p className="text-xs text-muted-foreground">acertos</p>
+                  </div>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => iniciarEtapa(etapaAtual)}
+                >
+                  <RotateCcw data-icon="inline-start" />
+                  {concluida.explicacao ? "Reler" : "Refazer"}
+                </Button>
+                <Button
+                  className="flex-1"
+                  onClick={() => {
+                    setConcluida(null);
+                    setEtapaAtual(null);
+                  }}
+                >
+                  Voltar à trilha
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Janela ao tentar sair no meio */}
+      <Dialog open={!!querSair} onOpenChange={(aberto) => !aberto && setQuerSair(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Heart className="size-6 text-rose-400" />
+              Já vai sair?
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <p className="leading-relaxed">{querSair?.frase}</p>
+            <p className="text-sm text-muted-foreground">
+              {etapaAtual.tipo === "explicacao"
+                ? `Você está na página ${indice + 1} de ${totalPassos} da explicação. Se sair agora, ela não conta como concluída.`
+                : `Você está no exercício ${indice + 1} de ${totalPassos} e já garantiu ${acertos * 10} XP nesta lição. Se sair agora, esse progresso se perde.`}
+            </p>
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1" onClick={sairMesmoAssim}>
+                Sair mesmo assim
+              </Button>
+              <Button className="flex-1" onClick={() => setQuerSair(null)}>
+                Continuar
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+
+  const cabecalhoEtapa = (rotulo: string, progressoPct: number, xpAoVivo?: number) => (
+    <div className="flex items-center gap-3">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Sair da lição"
+        onClick={() => pedirSair()}
+      >
+        <X className="size-5" />
+      </Button>
+      <div
+        className="h-3 flex-1 overflow-hidden rounded-full bg-muted"
+        role="progressbar"
+        aria-valuenow={Math.round(progressoPct)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={rotulo}
+      >
+        <div
+          className="h-full rounded-full bg-primary transition-all duration-500"
+          style={{ width: `${progressoPct}%` }}
+        />
+      </div>
+      {xpAoVivo !== undefined && (
+        <Badge variant="secondary" className="gap-1">
+          <Star className="size-3" /> {xpAoVivo} XP
+        </Badge>
+      )}
+    </div>
+  );
+
+  // ---------- Tela só de explicação (leitura paginada) ----------
+  if (etapaAtual?.tipo === "explicacao" && pagina) {
+    const progressoPct = ((indice + 1) / totalPassos) * 100;
     return (
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
         {concluida && <Confetes />}
-        <div className="flex items-center gap-3">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Sair da lição"
-            onClick={() => pedirSair()}
-          >
-            <X className="size-5" />
-          </Button>
-          <div
-            className="h-3 flex-1 overflow-hidden rounded-full bg-muted"
-            role="progressbar"
-            aria-valuenow={Math.round(progressoLicao)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label="Progresso da lição"
-          >
-            <div
-              className="h-full rounded-full bg-primary transition-all duration-500"
-              style={{ width: `${progressoLicao}%` }}
-            />
-          </div>
-          <Badge variant="secondary" className="gap-1">
-            <Star className="size-3" /> {acertos * 10} XP
-          </Badge>
-        </div>
+        {cabecalhoEtapa("Progresso da explicação", progressoPct)}
 
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            {licaoAtual.titulo} · Exercício {indice + 1} de {licaoAtual.exercicios.length}
+          <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <BookOpen className="size-4 text-primary" />
+            Explicação · {etapaAtual.titulo} · Página {indice + 1} de {totalPassos}
+          </p>
+          <h1 className="mt-2 text-xl font-semibold leading-snug">{pagina.titulo}</h1>
+        </div>
+
+        <Card>
+          <CardContent className="flex flex-col gap-4 p-5">
+            {pagina.paragrafos.map((paragrafo, i) => (
+              <p key={i} className="leading-relaxed text-muted-foreground">
+                {paragrafo}
+              </p>
+            ))}
+            {pagina.itens && (
+              <ul className="flex flex-col gap-2">
+                {pagina.itens.map((item, i) => (
+                  <li key={i} className="flex items-start gap-2 leading-relaxed">
+                    <ListChecks className="mt-0.5 size-5 shrink-0 text-primary" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {pagina.destaque && (
+              <div className="flex items-start gap-2 rounded-2xl border border-primary/30 bg-primary/10 p-4">
+                <Lightbulb className="mt-0.5 size-5 shrink-0 text-primary" />
+                <p className="font-medium leading-relaxed">{pagina.destaque}</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <div className="flex items-center justify-between">
+          <Button
+            variant="outline"
+            disabled={indice === 0}
+            onClick={() => setIndice(indice - 1)}
+          >
+            <ChevronLeft data-icon="inline-start" />
+            Voltar
+          </Button>
+          <Button size="lg" onClick={avancarPagina}>
+            {indice + 1 < totalPassos ? "Continuar" : "Concluir explicação"}
+            <ChevronRight data-icon="inline-end" />
+          </Button>
+        </div>
+
+        {janelas}
+      </div>
+    );
+  }
+
+  // ---------- Tela só de exercícios ----------
+  if (etapaAtual?.tipo === "exercicios" && exercicio) {
+    const progressoPct =
+      ((indice + (verificado !== null ? 1 : 0)) / totalPassos) * 100;
+    return (
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+        {concluida && <Confetes />}
+        {cabecalhoEtapa("Progresso da lição", progressoPct, acertos * 10)}
+
+        <div>
+          <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <PencilLine className="size-4 text-primary" />
+            Exercícios · {etapaAtual.titulo} · Exercício {indice + 1} de {totalPassos}
           </p>
           <h1 className="mt-2 text-xl font-semibold leading-snug">{exercicio.pergunta}</h1>
         </div>
@@ -347,89 +529,14 @@ export default function AprenderPage() {
               Verificar
             </Button>
           ) : (
-            <Button size="lg" onClick={avancar}>
-              {indice + 1 < licaoAtual.exercicios.length ? "Continuar" : "Concluir lição"}
+            <Button size="lg" onClick={avancarExercicio}>
+              {indice + 1 < totalPassos ? "Continuar" : "Concluir lição"}
               <ChevronRight data-icon="inline-end" />
             </Button>
           )}
         </div>
 
-        {/* Janela de conclusão com comemoração */}
-        <Dialog open={!!concluida} onOpenChange={() => {}}>
-          <DialogContent className="sm:max-w-md" showCloseButton={false}>
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Trophy className="size-6 text-amber-400" />
-                Lição concluída!
-              </DialogTitle>
-            </DialogHeader>
-            {concluida && (
-              <div className="flex flex-col gap-4">
-                <p className="text-lg font-medium leading-snug">{concluida.frase}</p>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-2xl border border-primary/30 bg-primary/10 p-4 text-center">
-                    <p className="flex items-center justify-center gap-1 text-2xl font-bold">
-                      <Star className="size-5 text-primary" /> +{concluida.xp}
-                    </p>
-                    <p className="text-xs text-muted-foreground">XP ganho</p>
-                  </div>
-                  <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-center">
-                    <p className="text-2xl font-bold">
-                      {concluida.acertos}/{concluida.total}
-                    </p>
-                    <p className="text-xs text-muted-foreground">acertos</p>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    className="flex-1"
-                    onClick={() => iniciarLicao(licaoAtual)}
-                  >
-                    <RotateCcw data-icon="inline-start" />
-                    Refazer
-                  </Button>
-                  <Button
-                    className="flex-1"
-                    onClick={() => {
-                      setConcluida(null);
-                      setLicaoAtual(null);
-                    }}
-                  >
-                    Voltar à trilha
-                  </Button>
-                </div>
-              </div>
-            )}
-          </DialogContent>
-        </Dialog>
-
-        {/* Janela ao tentar sair no meio */}
-        <Dialog open={!!querSair} onOpenChange={(aberto) => !aberto && setQuerSair(null)}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Heart className="size-6 text-rose-400" />
-                Já vai sair?
-              </DialogTitle>
-            </DialogHeader>
-            <div className="flex flex-col gap-4">
-              <p className="leading-relaxed">{querSair?.frase}</p>
-              <p className="text-sm text-muted-foreground">
-                Você está no exercício {indice + 1} de {licaoAtual.exercicios.length} e já
-                garantiu {acertos * 10} XP nesta lição. Se sair agora, esse progresso se perde.
-              </p>
-              <div className="flex gap-2">
-                <Button variant="outline" className="flex-1" onClick={sairMesmoAssim}>
-                  Sair mesmo assim
-                </Button>
-                <Button className="flex-1" onClick={() => setQuerSair(null)}>
-                  Continuar a lição
-                </Button>
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
+        {janelas}
       </div>
     );
   }
@@ -444,12 +551,14 @@ export default function AprenderPage() {
           Aprender
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Trilha de lições curtas de cálculo de doses pediátricas. Conclua uma lição para
-          liberar a próxima — seu progresso fica salvo neste dispositivo.
+          Por que a conta certa importa em odontopediatria, como fazer a conta de
+          medicamento e de anestésico e o checklist antes, durante e depois. Cada unidade
+          tem uma parte só de explicação e partes só de exercícios — conclua uma etapa para
+          liberar a próxima. Seu progresso fica salvo neste dispositivo.
         </p>
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3">
         <Card className="surface-hover">
           <CardContent className="p-4 text-center">
             <p className="flex items-center justify-center gap-1 text-xl font-bold">
@@ -462,19 +571,8 @@ export default function AprenderPage() {
         <Card className="surface-hover">
           <CardContent className="p-4 text-center">
             <p className="flex items-center justify-center gap-1 text-xl font-bold">
-              <Flame className="size-5 text-amber-400" />
-              {carregado ? progresso.streak.dias : "—"}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {progresso.streak.dias === 1 ? "dia de sequência" : "dias de sequência"}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="surface-hover">
-          <CardContent className="p-4 text-center">
-            <p className="flex items-center justify-center gap-1 text-xl font-bold">
               <Trophy className="size-5 text-emerald-400" />
-              {carregado ? `${totalConcluidas}/${LICOES.length}` : "—"}
+              {carregado ? `${totalConcluidas}/${ETAPAS.length}` : "—"}
             </p>
             <p className="text-xs text-muted-foreground">lições concluídas</p>
           </CardContent>
@@ -492,55 +590,68 @@ export default function AprenderPage() {
             </CardContent>
           </Card>
           <ol className="flex flex-col items-center gap-3 py-2">
-            {unidade.licoes.map((licao, i) => {
+            {unidade.etapas.map((etapa, i) => {
               indiceGlobal += 1;
-              const indiceDaLicao = indiceGlobal;
-              const feita = !!progresso.concluidas[licao.id];
-              const liberada = carregado && licaoLiberada(progresso, indiceDaLicao);
+              const indiceDaEtapa = indiceGlobal;
+              const feita = !!progresso.concluidas[etapa.id];
+              const liberada = carregado && etapaLiberada(progresso, indiceDaEtapa);
               const deslocamento = [0, 56, 0, -56][i % 4];
+              const explicacao = etapa.tipo === "explicacao";
               return (
                 <li
-                  key={licao.id}
+                  key={etapa.id}
                   className="flex w-full max-w-sm items-center gap-3"
                   style={{ transform: `translateX(${deslocamento}px)` }}
                 >
                   <button
                     type="button"
                     disabled={!liberada}
-                    onClick={() => iniciarLicao(licao)}
+                    onClick={() => iniciarEtapa(etapa)}
                     aria-label={
                       feita
-                        ? `Refazer lição ${licao.titulo}`
+                        ? `${explicacao ? "Reler explicação" : "Refazer lição"} ${etapa.titulo}`
                         : liberada
-                          ? `Começar lição ${licao.titulo}`
-                          : `Lição bloqueada: ${licao.titulo}`
+                          ? `Começar ${explicacao ? "explicação" : "lição"} ${etapa.titulo}`
+                          : `Etapa bloqueada: ${etapa.titulo}`
                     }
                     className={`flex size-16 shrink-0 items-center justify-center rounded-full border-b-4 transition ${
                       feita
                         ? "border-emerald-700 bg-emerald-500 text-white hover:bg-emerald-400"
                         : liberada
-                          ? "border-blue-800 bg-primary text-primary-foreground hover:brightness-110"
+                          ? explicacao
+                            ? "border-sky-800 bg-sky-500 text-white hover:brightness-110"
+                            : "border-blue-800 bg-primary text-primary-foreground hover:brightness-110"
                           : "cursor-not-allowed border-border bg-muted text-muted-foreground"
                     }`}
                   >
                     {feita ? (
                       <Check className="size-7" />
-                    ) : liberada ? (
-                      <Play className="size-7" />
-                    ) : (
+                    ) : !liberada ? (
                       <Lock className="size-6" />
+                    ) : explicacao ? (
+                      <BookOpen className="size-7" />
+                    ) : (
+                      <PencilLine className="size-7" />
                     )}
                   </button>
                   <div className="min-w-0">
-                    <p className="font-semibold leading-tight">{licao.titulo}</p>
+                    <Badge variant={explicacao ? "secondary" : "outline"} className="mb-1 gap-1">
+                      {explicacao ? (
+                        <BookOpen className="size-3" />
+                      ) : (
+                        <PencilLine className="size-3" />
+                      )}
+                      {explicacao ? "Explicação" : "Exercícios"}
+                    </Badge>
+                    <p className="font-semibold leading-tight">{etapa.titulo}</p>
                     <p className="text-xs leading-snug text-muted-foreground">
-                      {licao.descricao}
+                      {etapa.descricao}
                     </p>
                     {feita && (
                       <Badge variant="secondary" className="mt-1">
-                        {progresso.concluidas[licao.id].acertos}/
-                        {progresso.concluidas[licao.id].total} acertos ·{" "}
-                        {progresso.concluidas[licao.id].xp} XP
+                        {explicacao
+                          ? `Concluída · ${progresso.concluidas[etapa.id].xp} XP`
+                          : `${progresso.concluidas[etapa.id].acertos}/${progresso.concluidas[etapa.id].total} acertos · ${progresso.concluidas[etapa.id].xp} XP`}
                       </Badge>
                     )}
                   </div>

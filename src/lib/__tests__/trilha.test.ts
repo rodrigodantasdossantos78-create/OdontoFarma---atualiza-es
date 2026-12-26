@@ -1,34 +1,60 @@
 import { describe, it, expect } from "vitest";
 import {
+  ETAPAS,
   FRASES_COMEMORACAO,
   FRASES_SAIR,
-  LICOES,
   PROGRESSO_VAZIO,
   TRILHA,
-  atualizarStreak,
-  licaoLiberada,
+  XP_EXPLICACAO,
+  etapaLiberada,
   sortearFrase,
   xpDaLicao,
 } from "../trilha";
 
-describe("trilha gamificada", () => {
-  it("tem 3 unidades, 12 lições e 72 exercícios jogáveis", () => {
-    expect(TRILHA).toHaveLength(3);
-    expect(LICOES).toHaveLength(12);
-    const total = LICOES.reduce((s, l) => s + l.exercicios.length, 0);
-    expect(total).toBe(72);
-    for (const licao of LICOES) {
-      expect(licao.exercicios.length).toBeGreaterThanOrEqual(5);
-      expect(licao.exercicios.length).toBeLessThanOrEqual(8);
+const explicacoes = ETAPAS.filter((e) => e.tipo === "explicacao");
+const licoesExercicios = ETAPAS.filter((e) => e.tipo === "exercicios");
+
+describe("trilha Aprender", () => {
+  it("tem 4 unidades, cada uma com 1 explicação e 2 lições de exercícios", () => {
+    expect(TRILHA).toHaveLength(4);
+    for (const unidade of TRILHA) {
+      expect(unidade.etapas).toHaveLength(3);
+      expect(unidade.etapas[0].tipo).toBe("explicacao");
+      expect(unidade.etapas[1].tipo).toBe("exercicios");
+      expect(unidade.etapas[2].tipo).toBe("exercicios");
+    }
+    expect(ETAPAS).toHaveLength(12);
+    expect(explicacoes).toHaveLength(4);
+    expect(licoesExercicios).toHaveLength(8);
+  });
+
+  it("explicações são só leitura paginada, sem perguntas", () => {
+    for (const etapa of explicacoes) {
+      expect(etapa.exercicios).toBeUndefined();
+      expect(etapa.paginas!.length).toBeGreaterThanOrEqual(4);
+      for (const pagina of etapa.paginas!) {
+        expect(pagina.titulo.length).toBeGreaterThan(0);
+        expect(pagina.paragrafos.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("lições de exercícios são só perguntas: 48 exercícios no total", () => {
+    const total = licoesExercicios.reduce((s, l) => s + l.exercicios!.length, 0);
+    expect(total).toBe(48);
+    for (const licao of licoesExercicios) {
+      expect(licao.paginas).toBeUndefined();
+      expect(licao.exercicios!.length).toBeGreaterThanOrEqual(5);
+      expect(licao.exercicios!.length).toBeLessThanOrEqual(8);
     }
   });
 
   it("ids únicos e respostas válidas em todos os exercícios", () => {
     const ids = new Set<string>();
-    for (const licao of LICOES) {
-      expect(ids.has(licao.id)).toBe(false);
-      ids.add(licao.id);
-      for (const ex of licao.exercicios) {
+    for (const etapa of ETAPAS) {
+      expect(ids.has(etapa.id)).toBe(false);
+      ids.add(etapa.id);
+      for (const ex of etapa.exercicios ?? []) {
         expect(ids.has(ex.id)).toBe(false);
         ids.add(ex.id);
         expect(ex.explicacao.length).toBeGreaterThan(0);
@@ -44,8 +70,29 @@ describe("trilha gamificada", () => {
   });
 
   it("exercícios variados: escolha, verdadeiro/falso e completar", () => {
-    const tipos = new Set(LICOES.flatMap((l) => l.exercicios.map((e) => e.tipo)));
+    const tipos = new Set(
+      licoesExercicios.flatMap((l) => l.exercicios!.map((e) => e.tipo))
+    );
     expect(tipos).toEqual(new Set(["escolha", "verdadeiro-falso", "completar"]));
+  });
+
+  it("currículo cobre importância, medicamento, anestésico e checklist", () => {
+    const texto = JSON.stringify(TRILHA).toLowerCase();
+    expect(texto).toContain("odontopediatria");
+    expect(texto).toContain("ibuprofeno");
+    expect(texto).toContain("lidocaína");
+    expect(texto).toContain("132 mg");
+    expect(texto).toContain("antes");
+    expect(texto).toContain("durante");
+    expect(texto).toContain("depois");
+    expect(texto).toContain("aspirar");
+  });
+
+  it("sem dias de sequência (streak) no progresso nem nas frases", () => {
+    expect(PROGRESSO_VAZIO).not.toHaveProperty("streak");
+    const frases = [...FRASES_COMEMORACAO, ...FRASES_SAIR].join(" ").toLowerCase();
+    expect(frases).not.toContain("streak");
+    expect(frases).not.toContain("sequência");
   });
 
   it("18 frases de comemoração diferentes e frases de sair variadas", () => {
@@ -63,27 +110,20 @@ describe("trilha gamificada", () => {
     }
   });
 
-  it("lições desbloqueiam em sequência", () => {
-    expect(licaoLiberada(PROGRESSO_VAZIO, 0)).toBe(true);
-    expect(licaoLiberada(PROGRESSO_VAZIO, 1)).toBe(false);
+  it("etapas desbloqueiam em sequência", () => {
+    expect(etapaLiberada(PROGRESSO_VAZIO, 0)).toBe(true);
+    expect(etapaLiberada(PROGRESSO_VAZIO, 1)).toBe(false);
     const p = {
       ...PROGRESSO_VAZIO,
-      concluidas: { [LICOES[0].id]: { acertos: 6, total: 6, xp: 80, em: "2026-12-26" } },
+      concluidas: { [ETAPAS[0].id]: { acertos: 5, total: 5, xp: XP_EXPLICACAO, em: "2026-12-26" } },
     };
-    expect(licaoLiberada(p, 1)).toBe(true);
-    expect(licaoLiberada(p, 2)).toBe(false);
+    expect(etapaLiberada(p, 1)).toBe(true);
+    expect(etapaLiberada(p, 2)).toBe(false);
   });
 
-  it("XP: 10 por acerto e bônus ao gabaritar", () => {
+  it("XP: explicação fixa; exercícios 10 por acerto e bônus ao gabaritar", () => {
+    expect(XP_EXPLICACAO).toBeGreaterThan(0);
     expect(xpDaLicao(4, 6)).toBe(40);
     expect(xpDaLicao(6, 6)).toBe(80);
-  });
-
-  it("streak soma em dias seguidos e reinicia após falha", () => {
-    const hoje = new Date("2026-12-26T12:00:00");
-    expect(atualizarStreak({ dias: 0, ultimoDia: null }, hoje).dias).toBe(1);
-    expect(atualizarStreak({ dias: 3, ultimoDia: "2026-12-25" }, hoje).dias).toBe(4);
-    expect(atualizarStreak({ dias: 3, ultimoDia: "2026-12-26" }, hoje).dias).toBe(3);
-    expect(atualizarStreak({ dias: 3, ultimoDia: "2026-12-20" }, hoje).dias).toBe(1);
   });
 });

@@ -26,7 +26,7 @@ export default function TccPage() {
           TCC
         </h1>
         <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground">
-          Trabalho de Conclusão de Curso de Ana Caroline Triana Salermo, Cauã Vasconcelos Nascimento e Rodrigo Dantas dos Santos Junior, orientado por Me. Ricardo Cardoso — {TITULO_TCC}.
+          Trabalho de Conclusão de Curso de Ana Caroline Triana Salermo, Cauã Vasconcelos Nascimento e Rodrigo Dantas dos Santos Junior, orientado por Me. Ricardo Cardoso (Universidade Cruzeiro do Sul, Polo São Miguel, São Paulo – SP, 2026, 26 páginas) — {TITULO_TCC}.
         </p>
       </header>
 
@@ -35,7 +35,7 @@ export default function TccPage() {
         className="surface h-[calc(100dvh-220px)] min-h-[480px] overflow-hidden p-0 sm:h-[calc(100dvh-200px)]"
       >
         <PDFViewer
-          src="/tcc-odonto.pdf"
+          src="/tcc-odonto.pdf?v=2026-12-26"
           fileName="TCC_Odontopediatria_OdontoFarma.pdf"
           showDownload
           showUpload={false}

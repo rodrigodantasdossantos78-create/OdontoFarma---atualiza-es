@@ -85,6 +85,7 @@ export default function EstudoPage() {
   const [acertouMg, setAcertouMg] = useState<boolean | null>(null);
   const [acertouMl, setAcertouMl] = useState<boolean | null>(null);
   const [mostrarDica, setMostrarDica] = useState(false);
+  const [respostaVerificada, setRespostaVerificada] = useState(false);
 
   const caso = casos[casoIndex];
   const med = useMemo(() => medicamentos.find((m) => m.id === caso.medicamentoId), [caso]);
@@ -114,6 +115,9 @@ export default function EstudoPage() {
       setAcertouMl(ok);
       if (ok) {
         toast.success("Excelente! Caso concluído.");
+        // Só revela resultado/explicação ao concluir o caso, para não
+        // entregar os mL durante a segunda etapa.
+        setRespostaVerificada(true);
         setEtapa("feedback");
       } else {
         toast.error("Revise: mg por dose ÷ concentração mg/mL.");
@@ -137,6 +141,7 @@ export default function EstudoPage() {
     setAcertouMg(null);
     setAcertouMl(null);
     setMostrarDica(false);
+    setRespostaVerificada(false);
   }
 
   function reiniciar() {
@@ -266,7 +271,13 @@ export default function EstudoPage() {
                       className="h-10"
                       onKeyDown={(e) => e.key === "Enter" && verificar()}
                     />
-                    <Button size="sm" className="h-10 px-3" onClick={verificar}>
+                    <Button
+                      size="sm"
+                      className="h-10 px-3"
+                      onClick={verificar}
+                      aria-label="Verificar resposta"
+                      title="Verificar resposta"
+                    >
                       <Send className="size-4" />
                     </Button>
                   </div>
@@ -297,38 +308,66 @@ export default function EstudoPage() {
                 </text>
 
                 <rect x="150" y="55" width="18" height="70" rx="9" fill="currentColor" opacity="0.2" />
-                <rect
-                  x="150"
-                  y={125 - Math.min(70, (caso.respostaMl / 10) * 70)}
-                  width="18"
-                  height={Math.min(70, (caso.respostaMl / 10) * 70)}
-                  rx="9"
-                  fill="hsl(var(--primary))"
-                />
+                {respostaVerificada && (
+                  <rect
+                    x="150"
+                    y={125 - Math.min(70, (caso.respostaMl / 10) * 70)}
+                    width="18"
+                    height={Math.min(70, (caso.respostaMl / 10) * 70)}
+                    rx="9"
+                    fill="hsl(var(--primary))"
+                  />
+                )}
                 <text x="159" y="160" textAnchor="middle" fontSize="11" fill="currentColor">
                   Seringa
                 </text>
                 <text x="159" y="45" textAnchor="middle" fontSize="11" fill="currentColor">
-                  {caso.respostaMl} mL
+                  {respostaVerificada ? `${caso.respostaMl} mL` : "? mL"}
                 </text>
               </svg>
               <p className="mt-2 text-xs text-muted-foreground">
-                A seringa mostra o volume final por dose. Toque nos dados destacados para revisar informações do caso.
+                {respostaVerificada
+                  ? "A seringa mostra o volume final por dose."
+                  : "A seringa mostrará o volume final por dose após você verificar a resposta."}{" "}
+                Toque nos dados destacados para revisar informações do caso.
               </p>
             </CardContent>
           </Card>
 
-          <Card className="border-primary/20 bg-primary/5">
-            <CardHeader>
-              <CardTitle className="text-base">Resultado de referência</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-2 text-sm sm:grid-cols-2">
-              <p>mg/dose: <strong>{resultado?.mgPorDose} mg</strong></p>
-              <p>mL/dose: <strong>{resultado?.mlPorDose} mL</strong></p>
-              <p>mg/dia: <strong>{resultado?.mgPorDia} mg</strong></p>
-              <p>Total: <strong>{resultado?.mgTotal} mg / {resultado?.mlTotal} mL</strong></p>
-            </CardContent>
-          </Card>
+          {respostaVerificada && (
+            <>
+              <Card className="border-primary/20 bg-primary/5">
+                <CardHeader>
+                  <CardTitle className="text-base">Resultado de referência</CardTitle>
+                </CardHeader>
+                <CardContent className="grid gap-2 text-sm sm:grid-cols-2">
+                  <p>mg/dose: <strong>{resultado?.mgPorDose} mg</strong></p>
+                  <p>mL/dose: <strong>{resultado?.mlPorDose} mL</strong></p>
+                  <p>mg/dia: <strong>{resultado?.mgPorDia} mg</strong></p>
+                  <p>Total: <strong>{resultado?.mgTotal} mg / {resultado?.mlTotal} mL</strong></p>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Explicação</CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
+                  <p>
+                    Dose em mg: {caso.crianca.pesoKg} kg × {caso.doseMgKg} mg/kg ={" "}
+                    <strong className="text-foreground">{caso.respostaMg} mg por dose</strong>.
+                  </p>
+                  <p>
+                    Volume em mL: {caso.respostaMg} mg ÷ {ap?.concentracaoMgMl} mg/mL ={" "}
+                    <strong className="text-foreground">{caso.respostaMl} mL por dose</strong>.
+                  </p>
+                  <p>
+                    Esquema: {caso.dosesPorDia}x/dia por {caso.duracaoDias} dias.
+                  </p>
+                </CardContent>
+              </Card>
+            </>
+          )}
 
           <Card>
             <CardHeader>

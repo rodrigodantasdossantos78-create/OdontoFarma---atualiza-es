@@ -47,6 +47,23 @@ export interface DadosCrianca {
   pesoKg: number;
 }
 
+/** Limites do anestésico no momento do cálculo (sal + vasoconstritor). */
+export interface LimiteAnestesicoResultado {
+  mgMaximo: number;
+  mlMaximo: number;
+  /** Tubetes permitidos considerando sal e vasoconstritor (o menor dos dois). */
+  tubetes: number;
+  /** Tubetes permitidos só pelo limite do sal anestésico. */
+  tubetesSalAnestesico: number;
+  mgPorTubete: number;
+  vasoconstrictor: {
+    nome: string;
+    mgMaximo: number;
+    mgPorTubete: number;
+    tubetes: number;
+  } | null;
+}
+
 export interface ResultadoCalculo {
   medicamentoId: string;
   apresentacaoId: string;
@@ -61,6 +78,13 @@ export interface ResultadoCalculo {
   mlTotal: number;
   alertas: string[];
   dentroDoLimite: boolean;
+  /**
+   * Só em anestésicos locais: limites (incl. epinefrina/vasoconstritor)
+   * calculados junto do resultado. Opcional para registros antigos do
+   * histórico, salvos antes deste campo existir. Vai dentro do JSON do
+   * resultado, sem migração de banco.
+   */
+  limiteAnestesico?: LimiteAnestesicoResultado;
 }
 
 export interface CalculoSalvo {

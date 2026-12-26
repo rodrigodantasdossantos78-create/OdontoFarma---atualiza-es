@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -14,6 +15,8 @@ import { ProductTour, TOUR_MENU_EVENT } from "@/components/product-tour";
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [tourMenu, setTourMenu] = useState(false);
+  const pathname = usePathname();
+  const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const aoMenuDoTour = (evento: Event) => {
@@ -26,14 +29,23 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener(TOUR_MENU_EVENT, aoMenuDoTour);
   }, []);
 
+  // A rolagem da página é do <main> (não da janela), então trocar de
+  // página precisa voltar ao topo manualmente.
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [pathname]);
+
   return (
-    <div className="min-h-[100dvh] bg-muted/40">
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:z-40 lg:flex lg:w-72 lg:flex-col border-r border-border/70 bg-card/95 backdrop-blur-xl">
+    // Shell de altura fixa: quem rola é só a área principal. Assim o menu
+    // lateral nunca sai do lugar (nem fica com o topo cortado) e uma trava
+    // de rolagem esquecida no body/html por um modal não congela a página.
+    <div className="flex h-[100dvh] overflow-hidden bg-muted/40">
+      <aside className="hidden shrink-0 border-r border-border/70 bg-card/95 backdrop-blur-xl lg:flex lg:w-72 lg:flex-col">
         <AppSidebar />
       </aside>
 
-      <div className="lg:pl-72">
-        <header className="sticky top-0 z-30 border-b border-border/70 bg-background/85 px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] backdrop-blur-xl lg:hidden">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="shrink-0 border-b border-border/70 bg-background/85 px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] backdrop-blur-xl lg:hidden">
           <div className="flex items-center gap-3">
             <Sheet
               open={open}
@@ -74,7 +86,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="w-full px-4 pt-6 pb-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 lg:px-8">
+        <main
+          ref={mainRef}
+          data-app-main
+          className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-4 pt-6 pb-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 lg:px-8"
+        >
           {children}
         </main>
       </div>

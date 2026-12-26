@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { medicamentos } from "../medicamentos";
-import { calcularDose, validarParametros } from "../calculos";
+import {
+  calcularDose,
+  calcularLimiteAnestesico,
+  descreverLimiteVasoconstrictor,
+  fmtNumero,
+  validarParametros,
+} from "../calculos";
 
 describe("calcularDose", () => {
   const med = medicamentos.find((m) => m.id === "paracetamol")!;
@@ -72,5 +78,65 @@ describe("calcularDose", () => {
     });
     expect(r.mgPorDose).toBe(500);
     expect(r.mlPorDose).toBe(10);
+  });
+});
+describe("fmtNumero (pt-BR)", () => {
+  it("usa vírgula decimal e omite .0 desnecessário", () => {
+    expect(fmtNumero(6.6)).toBe("6,6");
+    expect(fmtNumero(36)).toBe("36");
+    expect(fmtNumero(4.4)).toBe("4,4");
+    expect(fmtNumero(15)).toBe("15");
+    expect(fmtNumero(0.2)).toBe("0,2");
+    expect(fmtNumero(0.018)).toBe("0,018");
+  });
+});
+
+describe("lidocaína 2% 30 kg", () => {
+  const med = medicamentos.find((m) => m.id === "lidocaina-epi")!;
+
+  it("132 mg / 6,6 mL / até 3 tubetes, com limite de epinefrina no resultado", () => {
+    const r = calcularDose({
+      medicamento: med,
+      apresentacaoId: med.apresentacoes[0].id,
+      pesoKg: 30,
+      doseMgKg: 4.4,
+      dosesPorDia: 1,
+      duracaoDias: 1,
+    });
+    expect(r.mgPorDose).toBe(132);
+    expect(r.mlPorDose).toBe(6.6);
+    expect(r.limiteAnestesico?.tubetes).toBe(3);
+    expect(r.limiteAnestesico?.tubetesSalAnestesico).toBe(3);
+    expect(r.limiteAnestesico?.vasoconstrictor?.mgMaximo).toBe(0.2);
+    expect(r.limiteAnestesico?.vasoconstrictor?.tubetes).toBe(11);
+    expect(descreverLimiteVasoconstrictor(r.limiteAnestesico)).toContain(
+      "limite 0,2 mg (11 tubete(s)) — o limite que manda é o do sal anestésico"
+    );
+  });
+
+  it("calcularLimiteAnestesico expõe tubetes do sal e da epinefrina", () => {
+    const limite = calcularLimiteAnestesico(med, 30)!;
+    expect(limite.mgMaximo).toBe(132);
+    expect(limite.mlMaximo).toBe(6.6);
+    expect(limite.tubetes).toBe(3);
+    expect(limite.vasoconstrictor?.tubetes).toBe(11);
+  });
+});
+
+describe("ibuprofeno 10 mg/kg 30 kg", () => {
+  it("300 mg/dose e 15 mL/dose na suspensão 100 mg/5 mL", () => {
+    const med = medicamentos.find((m) => m.id === "ibuprofeno")!;
+    const ap = med.apresentacoes.find((a) => a.id === "ibuprofeno-susp")!;
+    const r = calcularDose({
+      medicamento: med,
+      apresentacaoId: ap.id,
+      pesoKg: 30,
+      doseMgKg: 10,
+      dosesPorDia: 3,
+      duracaoDias: 3,
+    });
+    expect(r.mgPorDose).toBe(300);
+    expect(r.mlPorDose).toBe(15);
+    expect(r.limiteAnestesico).toBeUndefined();
   });
 });

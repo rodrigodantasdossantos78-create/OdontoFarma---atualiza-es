@@ -168,21 +168,23 @@ export default function CatalogoPage() {
             Última atualização do catálogo: 24/11/2026. Links de bula abrem o Bulário Eletrônico da ANVISA.
           </p>
         </div>
-        <Badge variant="secondary" className="w-fit">{filtrados.length} medicamentos</Badge>
+        <Badge variant="secondary" className="w-fit">
+          {filtrados.length} {filtrados.length === 1 ? "medicamento encontrado" : "medicamentos encontrados"}
+        </Badge>
       </div>
 
       <Card>
-        <CardContent className="flex flex-col gap-4 p-4 lg:flex-row lg:items-center">
-          <div className="relative flex-1">
+        <CardContent className="flex flex-col gap-4 p-4 xl:flex-row xl:items-center">
+          <div className="relative w-full min-w-0 xl:flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
               placeholder="Buscar por nome, princípio ativo ou indicação"
-              className="pl-9"
+              className="w-full pl-9"
             />
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex min-w-0 flex-wrap gap-2 xl:flex-1">
             <Button
               type="button"
               size="sm"
@@ -206,7 +208,7 @@ export default function CatalogoPage() {
         </CardContent>
       </Card>
 
-      {salvos.length > 0 && (
+      {salvos.length > 0 && busca.trim() === "" && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Medicamentos salvos (aparecem primeiro)</CardTitle>
@@ -215,7 +217,7 @@ export default function CatalogoPage() {
             {salvos.map((s) => (
               <div key={s.id} className="flex flex-col gap-1 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <p className="font-semibold">{s.produto}</p>
+                  <p className="break-words font-semibold">{s.produto}</p>
                   <p className="text-xs text-muted-foreground">
                     {s.substancia} · {s.apresentacao}
                   </p>
@@ -261,18 +263,18 @@ export default function CatalogoPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-4">
           {filtrados.map((m) => (
             <Card key={m.id} className="flex flex-col">
               <CardHeader className="flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex flex-col gap-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                       <Pill className="size-4" />
                     </span>
-                    <CardTitle className="truncate text-base">{m.nome}</CardTitle>
+                    <CardTitle className="min-w-0 break-words text-base leading-snug">{m.nome}</CardTitle>
                   </div>
-                  <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                  <div className="flex flex-wrap gap-1">
                     {m.validado && (
                       <Badge variant="secondary" className="gap-1">
                         <ShieldCheck className="size-3" />
@@ -344,7 +346,7 @@ export default function CatalogoPage() {
               {resultadosAnvisa.map((r, i: number) => (
                 <div key={i} className="flex flex-col gap-1 p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
-                    <p className="font-semibold">{String(r.produto ?? "")}</p>
+                    <p className="break-words font-semibold">{String(r.produto ?? "")}</p>
                     <p className="text-xs text-muted-foreground">
                       {String(r.substancia ?? "")} · {String(r.apresentacao ?? "")}
                     </p>

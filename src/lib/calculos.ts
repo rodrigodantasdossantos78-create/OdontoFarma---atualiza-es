@@ -1,4 +1,4 @@
-import type { Medicamento, ResultadoCalculo } from "./types";
+import type { LimiteAnestesicoResultado, Medicamento, ResultadoCalculo } from "./types";
 
 export interface ParametrosCalculo {
   medicamento: Medicamento;
@@ -8,6 +8,20 @@ export interface ParametrosCalculo {
   doseMgKg: number;
   dosesPorDia: number;
   duracaoDias: number;
+}
+
+/**
+ * Formata número para exibição em pt-BR: vírgula decimal e sem zeros
+ * desnecessários ("6,6", "36", "0,2", "15"). Só exibição — os valores
+ * internos e os cálculos continuam números comuns.
+ */
+const fmtPtBr = new Intl.NumberFormat("pt-BR", {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 3,
+});
+
+export function fmtNumero(n: number): string {
+  return Number.isFinite(n) ? fmtPtBr.format(n) : "—";
 }
 
 export function validarParametros(p: ParametrosCalculo): string[] {
@@ -22,27 +36,16 @@ export function validarParametros(p: ParametrosCalculo): string[] {
   if (!ap) erros.push("Apresentação inválida.");
   const { min, max } = p.medicamento?.doseMgKgPorDose ?? { min: 0, max: 0 };
   if (p.medicamento && (p.doseMgKg < min || p.doseMgKg > max)) {
-    erros.push(`Dose mg/kg fora da faixa recomendada (${min}-${max}).`);
+    erros.push(`Dose mg/kg fora da faixa recomendada (${fmtNumero(min)}-${fmtNumero(max)}).`);
   }
   const { min: fmin, max: fmax } = p.medicamento?.frequenciaPorDia ?? { min: 0, max: 0 };
   if (p.medicamento && (p.dosesPorDia < fmin || p.dosesPorDia > fmax)) {
-    erros.push(`Frequência fora da faixa recomendada (${fmin}-${fmax} doses/dia).`);
+    erros.push(`Frequência fora da faixa recomendada (${fmtNumero(fmin)}-${fmtNumero(fmax)} doses/dia).`);
   }
   return erros;
 }
 
-export interface LimiteAnestesico {
-  mgMaximo: number;
-  mlMaximo: number;
-  tubetes: number;
-  mgPorTubete: number;
-  vasoconstrictor: {
-    nome: string;
-    mgMaximo: number;
-    mgPorTubete: number;
-    tubetes: number;
-  } | null;
-}
+export type LimiteAnestesico = LimiteAnestesicoResultado;
 
 /**
  * Limite de dose por procedimento para anestésicos locais.
@@ -86,9 +89,30 @@ export function calcularLimiteAnestesico(
     mgMaximo: round(mgMaximo),
     mlMaximo: round(mlMaximo),
     tubetes,
+    tubetesSalAnestesico: tubetesAnestesico,
     mgPorTubete: round(mgPorTubete),
     vasoconstrictor,
   };
+}
+
+/**
+ * Frase do limite do vasoconstritor (ex.: epinefrina) dizendo qual limite
+ * manda: o do sal anestésico ou o do vasoconstritor. Null quando não há
+ * vasoconstritor com limite calculável. Usada na prévia, no resultado
+ * final e nos resumos copiados, sempre com o mesmo texto.
+ */
+export function descreverLimiteVasoconstrictor(
+  limite: LimiteAnestesicoResultado | null | undefined
+): string | null {
+  const v = limite?.vasoconstrictor;
+  if (!limite || !v) return null;
+  const manda =
+    v.tubetes > limite.tubetesSalAnestesico
+      ? "o limite que manda é o do sal anestésico"
+      : v.tubetes < limite.tubetesSalAnestesico
+        ? "o limite que manda é o do vasoconstritor"
+        : "os limites do sal anestésico e do vasoconstritor coincidem";
+  return `${v.nome}: limite ${fmtNumero(v.mgMaximo)} mg (${v.tubetes} tubete(s)) — ${manda}.`;
 }
 
 export function calcularDose(p: ParametrosCalculo): ResultadoCalculo {
@@ -133,6 +157,13 @@ export function calcularDose(p: ParametrosCalculo): ResultadoCalculo {
     alertas.push("Peso acima de 100 kg: confirmar se a posologia pediátrica é adequada.");
   }
   const dentroDoLimite = alertas.length === 0;
+  // Anestésico: guarda os limites (sal + vasoconstritor/epinefrina) junto
+  // do resultado, para o resultado final, o resumo copiado e o histórico
+  // mostrarem o mesmo que a prévia da etapa de cálculo.
+  const limiteAnestesico =
+    p.medicamento.categoria === "Anestésicos locais"
+      ? (calcularLimiteAnestesico(p.medicamento, p.pesoKg, p.apresentacaoId) ?? undefined)
+      : undefined;
 
   return {
     medicamentoId: p.medicamento.id,
@@ -148,6 +179,7 @@ export function calcularDose(p: ParametrosCalculo): ResultadoCalculo {
     mlTotal,
     alertas,
     dentroDoLimite,
+    ...(limiteAnestesico ? { limiteAnestesico } : {}),
   };
 }
 
@@ -156,9 +188,9 @@ function round(n: number): number {
 }
 
 export function formatMl(n: number): string {
-  return n.toFixed(2);
+  return fmtNumero(n);
 }
 
 export function formatMg(n: number): string {
-  return n.toFixed(2);
+  return fmtNumero(n);
 }

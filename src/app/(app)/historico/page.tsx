@@ -12,9 +12,11 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 import { loadCalculos, subscribeStorage, removeCalculo } from "@/lib/storage";
 import type { CalculoSalvo } from "@/lib/types";
 import { medicamentos } from "@/lib/medicamentos";
+import { descreverLimiteVasoconstrictor, fmtNumero } from "@/lib/calculos";
 import { Trash2, Eye, History as HistoryIcon, Search } from "lucide-react";
 
 export default function HistoricoPage() {
@@ -22,12 +24,16 @@ export default function HistoricoPage() {
   const [data, setData] = useState("");
 
   const [calculos, setCalculos] = useState<CalculoSalvo[]>([]);
+  // Só o primeiro carregamento mostra skeleton; recargas seguintes
+  // (subscribeStorage, ex.: após excluir) atualizam sem piscar a tela.
+  const [carregando, setCarregando] = useState(true);
 
   useEffect(() => {
     const carregar = () => {
       loadCalculos()
         .then(setCalculos)
-        .catch(() => setCalculos([]));
+        .catch(() => setCalculos([]))
+        .finally(() => setCarregando(false));
     };
     carregar();
     return subscribeStorage(carregar);
@@ -63,7 +69,11 @@ export default function HistoricoPage() {
           <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Histórico</h2>
           <p className="mt-1 text-sm text-muted-foreground">Consulte cálculos anteriores salvos na sua conta.</p>
         </div>
-        <Badge variant="secondary">{filtrados.length} registros</Badge>
+        {carregando ? (
+          <Skeleton className="h-5 w-24 rounded-full" aria-label="Carregando registros" />
+        ) : (
+          <Badge variant="secondary">{filtrados.length} registros</Badge>
+        )}
       </div>
 
       <Card className="surface-hover">
@@ -85,8 +95,26 @@ export default function HistoricoPage() {
         <CardHeader>
           <CardTitle>Cálculos salvos</CardTitle>
         </CardHeader>
-        <CardContent>
-          {filtrados.length === 0 ? (
+        <CardContent aria-busy={carregando}>
+          {carregando ? (
+            <ul className="flex flex-col gap-3" aria-label="Carregando cálculos salvos">
+              {[0, 1, 2, 3].map((i) => (
+                <li
+                  key={i}
+                  className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex min-w-0 flex-1 flex-col gap-2">
+                    <Skeleton className="h-4 w-36" />
+                    <Skeleton className="h-3 w-64 max-w-full" />
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Skeleton className="h-8 w-16" />
+                    <Skeleton className="size-8" />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : filtrados.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border p-10 text-center">
               <HistoryIcon className="mb-3 size-9 text-muted-foreground" />
               <p className="font-semibold">Nenhum cálculo encontrado</p>
@@ -104,7 +132,7 @@ export default function HistoricoPage() {
                     <div className="min-w-0">
                       <p className="truncate font-semibold">{h.crianca.nome || "Paciente"}</p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {nomeMed} · {h.resultado.mgPorDose} mg/dose · {h.resultado.mlPorDose} mL/dose · {h.criadoEm}
+                        {nomeMed} · {fmtNumero(h.resultado.mgPorDose)} mg/dose · {fmtNumero(h.resultado.mlPorDose)} mL/dose · {h.criadoEm}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -120,14 +148,19 @@ export default function HistoricoPage() {
                           <div className="grid gap-2 text-sm sm:grid-cols-2">
                             <Detail label="Paciente" value={h.crianca.nome || "—"} />
                             <Detail label="Idade" value={`${h.crianca.idadeMeses} meses`} />
-                            <Detail label="Peso" value={`${h.crianca.pesoKg} kg`} />
+                            <Detail label="Peso" value={`${fmtNumero(h.crianca.pesoKg)} kg`} />
                             <Detail label="Medicamento" value={nomeMed} />
-                            <Detail label="Dose" value={`${h.doseMgKg} mg/kg`} />
+                            <Detail label="Dose" value={`${fmtNumero(h.doseMgKg)} mg/kg`} />
                             <Detail label="Frequência" value={`${h.dosesPorDia}x/dia`} />
                             <Detail label="Duração" value={`${h.duracaoDias} dia(s)`} />
-                            <Detail label="mg/dose" value={`${h.resultado.mgPorDose} mg`} />
-                            <Detail label="mL/dose" value={`${h.resultado.mlPorDose} mL`} />
-                            <Detail label="Total" value={`${h.resultado.mgTotal} mg / ${h.resultado.mlTotal} mL`} />
+                            <Detail label="mg/dose" value={`${fmtNumero(h.resultado.mgPorDose)} mg`} />
+                            <Detail label="mL/dose" value={`${fmtNumero(h.resultado.mlPorDose)} mL`} />
+                            <Detail label="Total" value={`${fmtNumero(h.resultado.mgTotal)} mg / ${fmtNumero(h.resultado.mlTotal)} mL`} />
+                            {descreverLimiteVasoconstrictor(h.resultado.limiteAnestesico) && (
+                              <div className="sm:col-span-2">
+                                <Detail label="Vasoconstritor" value={descreverLimiteVasoconstrictor(h.resultado.limiteAnestesico)!} />
+                              </div>
+                            )}
                           </div>
                         </DialogContent>
                       </Dialog>

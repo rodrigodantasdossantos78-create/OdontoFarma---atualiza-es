@@ -10,23 +10,28 @@ import {
   Pill,
   History,
   Activity,
-  TrendingUp,
   ShieldAlert,
   ArrowRight,
   Stethoscope,
 } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { loadCalculos, subscribeStorage } from "@/lib/storage";
 import type { CalculoSalvo } from "@/lib/types";
 import { medicamentos } from "@/lib/medicamentos";
+import { fmtNumero } from "@/lib/calculos";
 
 export default function DashboardPage() {
   const [calculos, setCalculos] = useState<CalculoSalvo[]>([]);
+  // Só o primeiro carregamento mostra skeleton; recargas seguintes
+  // (subscribeStorage) atualizam sem piscar a tela.
+  const [carregando, setCarregando] = useState(true);
 
   useEffect(() => {
     const carregar = () => {
       loadCalculos()
         .then(setCalculos)
-        .catch(() => setCalculos([]));
+        .catch(() => setCalculos([]))
+        .finally(() => setCarregando(false));
     };
     carregar();
     return subscribeStorage(carregar);
@@ -81,8 +86,8 @@ export default function DashboardPage() {
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          { title: "Cálculos realizados", value: stats.calculos, description: "salvos na sua conta", icon: Activity },
-          { title: "Medicamentos", value: stats.medicamentos, description: "no catálogo de referência", icon: Pill },
+          { title: "Cálculos realizados", value: stats.calculos, description: "salvos na sua conta", icon: Activity, carregando },
+          { title: "Medicamentos", value: stats.medicamentos, description: "no catálogo de referência", icon: Pill, carregando: false },
         ].map((item) => {
           const Icon = item.icon;
           return (
@@ -91,7 +96,11 @@ export default function DashboardPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-sm font-medium text-muted-foreground">{item.title}</p>
-                    <p className="mt-2 text-3xl font-bold tracking-tight">{item.value}</p>
+                    {item.carregando ? (
+                      <Skeleton className="mt-2 h-9 w-14" aria-label="Carregando" />
+                    ) : (
+                      <p className="mt-2 text-3xl font-bold tracking-tight">{item.value}</p>
+                    )}
                     <p className="mt-1 text-xs text-muted-foreground">{item.description}</p>
                   </div>
                   <span className="flex size-10 items-center justify-center rounded-2xl bg-primary/10 text-primary">
@@ -108,10 +117,26 @@ export default function DashboardPage() {
         <Card className="surface-hover">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Últimos cálculos</CardTitle>
-            <Badge variant="secondary">{recentes.length}</Badge>
+            {carregando ? (
+              <Skeleton className="h-5 w-8 rounded-full" aria-label="Carregando" />
+            ) : (
+              <Badge variant="secondary">{recentes.length}</Badge>
+            )}
           </CardHeader>
-          <CardContent>
-            {recentes.length === 0 ? (
+          <CardContent aria-busy={carregando}>
+            {carregando ? (
+              <ul className="flex flex-col gap-3" aria-label="Carregando últimos cálculos">
+                {[0, 1, 2].map((i) => (
+                  <li key={i} className="flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-muted/30 p-3">
+                    <div className="flex min-w-0 flex-1 flex-col gap-2">
+                      <Skeleton className="h-4 w-32" />
+                      <Skeleton className="h-3 w-44" />
+                    </div>
+                    <Skeleton className="h-3 w-16 shrink-0" />
+                  </li>
+                ))}
+              </ul>
+            ) : recentes.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border p-8 text-center">
                 <Stethoscope className="mb-3 size-8 text-muted-foreground" />
                 <p className="text-sm font-medium">Nenhum cálculo salvo ainda</p>
@@ -125,7 +150,7 @@ export default function DashboardPage() {
                       <p className="truncate font-semibold">{c.crianca.nome || "Paciente"}</p>
                       <p className="truncate text-xs text-muted-foreground">
                         {medicamentos.find((m) => m.id === c.medicamentoId)?.nome ?? c.medicamentoId} ·{" "}
-                        {c.resultado.mgPorDose} mg/dose
+                        {fmtNumero(c.resultado.mgPorDose)} mg/dose
                       </p>
                     </div>
                     <span className="shrink-0 text-xs text-muted-foreground">{c.criadoEm}</span>
@@ -140,8 +165,20 @@ export default function DashboardPage() {
           <CardHeader>
             <CardTitle>Medicamentos mais consultados</CardTitle>
           </CardHeader>
-          <CardContent>
-            {maisConsultados.length === 0 ? (
+          <CardContent aria-busy={carregando}>
+            {carregando ? (
+              <ul className="flex flex-col gap-3" aria-label="Carregando medicamentos mais consultados">
+                {[0, 1, 2].map((i) => (
+                  <li key={i} className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <Skeleton className="size-7 rounded-full" />
+                      <Skeleton className="h-4 w-36" />
+                    </div>
+                    <Skeleton className="h-6 w-8 rounded-full" />
+                  </li>
+                ))}
+              </ul>
+            ) : maisConsultados.length === 0 ? (
               <p className="text-sm text-muted-foreground">Sem dados suficientes.</p>
             ) : (
               <ul className="flex flex-col gap-3">

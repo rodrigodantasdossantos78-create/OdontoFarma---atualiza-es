@@ -73,6 +73,24 @@ export function validarParametros(p: ParametrosCalculo): string[] {
 export type LimiteAnestesico = LimiteAnestesicoResultado;
 
 /**
+ * Uso REAL da dose máxima do anestésico: mg dos tubetes inteiros que
+ * serão aplicados (nº de tubetes × mg por tubete) sobre a dose máxima
+ * do paciente. Não é a dose máxima teórica sobre ela mesma (que daria
+ * sempre 100%): ex.: articaína, 2 tubetes × 72 mg = 144 mg de 210 mg
+ * possíveis = ~69%.
+ */
+export function usoRealAnestesico(
+  tubetes: number,
+  mgPorTubete: number,
+  mgMaximo: number
+): { mgUso: number; percentual: number } {
+  const mgUso = Math.max(0, tubetes) * Math.max(0, mgPorTubete);
+  const percentual =
+    mgMaximo > 0 ? Math.min(100, Math.round((mgUso / mgMaximo) * 100)) : 0;
+  return { mgUso: round(mgUso), percentual };
+}
+
+/**
  * Limite de dose por procedimento para anestésicos locais.
  * Sempre arredonda a quantidade de tubetes para baixo.
  */

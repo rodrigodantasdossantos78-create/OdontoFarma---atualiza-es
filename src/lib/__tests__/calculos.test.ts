@@ -6,6 +6,7 @@ import {
   descreverLimiteVasoconstrictor,
   fmtNumero,
   pesagemDesatualizada,
+  usoRealAnestesico,
   validarDataPesagem,
   validarParametros,
 } from "../calculos";
@@ -165,5 +166,17 @@ describe("data da última pesagem (obrigatória)", () => {
     expect(pesagemDesatualizada("2026-09-01", hoje)).toBe(true);
     expect(pesagemDesatualizada("2026-12-20", hoje)).toBe(false);
     expect(pesagemDesatualizada("", hoje)).toBe(false);
+  });
+});
+
+describe("usoRealAnestesico", () => {
+  it("articaína: 2 tubetes x 72 mg = 144 mg de 210 mg = 69%, não 100%", () => {
+    expect(usoRealAnestesico(2, 72, 210)).toEqual({ mgUso: 144, percentual: 69 });
+  });
+  it("lidocaína: 3 tubetes x 36 mg = 108 mg de 132 mg = 82%", () => {
+    expect(usoRealAnestesico(3, 36, 132)).toEqual({ mgUso: 108, percentual: 82 });
+  });
+  it("tubetes previstos menores reduzem o uso", () => {
+    expect(usoRealAnestesico(1, 72, 210).percentual).toBe(34);
   });
 });

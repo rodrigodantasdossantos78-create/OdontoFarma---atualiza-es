@@ -8,6 +8,7 @@ import {
   descreverLimiteVasoconstrictor,
   fmtNumero,
   pesagemDesatualizada,
+  usoRealAnestesico,
   validarDataPesagem,
 } from "@/lib/calculos";
 import type { LimiteAnestesico } from "@/lib/calculos";
@@ -154,10 +155,6 @@ export default function CalculadoraPage() {
     mgDoseAtual > med.doseMaxMgPorDia
   );
   const bloqueado = excedePorKg || excedeAbsoluto;
-  const percentualDose =
-    anestesico && limiteAnestesico && limiteAnestesico.mgMaximo > 0
-      ? Math.min(100, Math.round((mgDoseAtual / limiteAnestesico.mgMaximo) * 100))
-      : 0;
   const tubetesCalculados = resultado
     ? Math.min(
         Math.floor(resultado.mlPorDose / 1.8),
@@ -165,6 +162,21 @@ export default function CalculadoraPage() {
       )
     : 0;
   const tubetesProcedimentoNumero = Number(tubetesProcedimento) || 0;
+  // Uso real da dose máxima: tubetes inteiros (previstos, se menores que
+  // o máximo) × mg por tubete, sobre a dose máxima — não sempre 100%.
+  const tubetesUso =
+    tubetesProcedimentoNumero > 0 && tubetesProcedimentoNumero < tubetesCalculados
+      ? tubetesProcedimentoNumero
+      : tubetesCalculados;
+  const usoDose =
+    anestesico && limiteAnestesico && apresentacao
+      ? usoRealAnestesico(
+          tubetesUso,
+          apresentacao.concentracaoMgMl * 1.8,
+          limiteAnestesico.mgMaximo
+        )
+      : { mgUso: 0, percentual: 0 };
+  const percentualDose = usoDose.percentual;
   const excedeProcedimento = !!(
     anestesico &&
     limiteAnestesico &&
@@ -273,6 +285,7 @@ export default function CalculadoraPage() {
         `Dose máxima por procedimento: ${fmtNumero(resultado.mgPorDose)} mg (${fmtNumero(resultado.mlPorDose)} mL)`,
         `Cada tubete (1,8 mL): ${ap ? fmtNumero(ap.concentracaoMgMl * 1.8) : "-"} mg`,
         `Tubetes que podem ser aplicados: ${tubetesCalculados}`,
+        `Uso da dose máxima: ${fmtNumero(usoDose.mgUso)} mg de ${limiteAnestesico ? fmtNumero(limiteAnestesico.mgMaximo) : "-"} mg (${percentualDose}%)`,
         ...(textoVasoconstritor ? [textoVasoconstritor] : []),
         "",
         "Limite por procedimento, não diário. Aspiração obrigatória antes da injeção."
@@ -291,7 +304,7 @@ export default function CalculadoraPage() {
     }
     linhas.push("", "Documento auxiliar. Não substitui a avaliação clínica.");
     return linhas.join("\n");
-  }, [resultado, med, apId, nome, peso, idadeValor, idadeUnidade, anestesico, textoVasoconstritor, tubetesCalculados]);
+  }, [resultado, med, apId, nome, peso, idadeValor, idadeUnidade, anestesico, textoVasoconstritor, tubetesCalculados, usoDose.mgUso, percentualDose, limiteAnestesico]);
 
   async function copiarOrientacao() {
     if (!textoOrientacao) return;
@@ -324,6 +337,7 @@ export default function CalculadoraPage() {
           `Dose máxima: ${fmtNumero(resultado.mgPorDose)} mg (${fmtNumero(resultado.mlPorDose)} mL)`,
           `Cada tubete (1,8 mL): ${ap ? fmtNumero(ap.concentracaoMgMl * 1.8) : "-"} mg`,
           `Tubetes que podem ser aplicados: ${tubetesCalculados}`,
+        `Uso da dose máxima: ${fmtNumero(usoDose.mgUso)} mg de ${limiteAnestesico ? fmtNumero(limiteAnestesico.mgMaximo) : "-"} mg (${percentualDose}%)`,
           ...(textoVasoconstritor ? [textoVasoconstritor] : []),
         ].join("\n")
       : [
@@ -1463,7 +1477,7 @@ export default function CalculadoraPage() {
                       />
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {fmtNumero(resultado.mgPorDose)} mg de {fmtNumero(limiteAnestesico.mgMaximo)} mg possíveis
+                      {fmtNumero(usoDose.mgUso)} mg de {fmtNumero(limiteAnestesico.mgMaximo)} mg possíveis ({tubetesUso} tubete(s) inteiro(s))
                     </p>
                   </div>
                 )}
@@ -1678,6 +1692,10 @@ function rotuloApresentacao(a: Apresentacao): string {
 
 function cnBar(percentual: number) {
   return `h-full rounded-full transition-all duration-500 ${
-    percentual >= 90 ? "bg-destructive" : "bg-primary"
+    percentual >= 90
+      ? "bg-destructive"
+      : percentual >= 70
+        ? "bg-amber-500"
+        : "bg-emerald-500"
   }`;
 }

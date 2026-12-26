@@ -592,9 +592,10 @@ export default function CalculadoraPage() {
     }
   }
 
-  // Ao trocar de etapa, volta ao topo da área principal.
+  // Ao trocar de etapa, volta ao topo da área da etapa (e da área principal).
   useEffect(() => {
     document.querySelector("[data-app-main]")?.scrollTo({ top: 0 });
+    document.querySelector("[data-calculadora-etapa]")?.scrollTo({ top: 0 });
   }, [etapa, subEtapa]);
 
   const passosFluxo = [
@@ -613,7 +614,9 @@ export default function CalculadoraPage() {
   const passo = passosFluxo[passoAtual];
 
   return (
-    <div className="flex min-h-full w-full flex-col justify-center gap-5 py-1 sm:py-2 lg:gap-6">
+    <div className="grid h-full min-h-0 w-full grid-rows-[auto_minmax(0,1fr)_auto] gap-4 py-1 sm:gap-5 sm:py-2">
+      {/* Cabeçalho fixo do fluxo: progresso + resumo do paciente */}
+      <div className="flex shrink-0 flex-col gap-4">
       {/* Progresso do fluxo */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
@@ -681,9 +684,20 @@ export default function CalculadoraPage() {
           )}
         </div>
       )}
+      </div>
 
-      {/* pb generoso: respiro para o rodapé sticky nunca cobrir o fim do conteúdo */}
-      <div key={`${etapa}-${subEtapa}`} className="animate-fade-in flex flex-col gap-5 pb-24 sm:pb-28">
+      {/*
+        Área da etapa entre o cabeçalho e o rodapé: o conteúdo fica
+        centralizado verticalmente nesse espaço (respiro equilibrado em
+        cima e embaixo). Se a etapa for maior que o espaço (Dose/Resultado),
+        esta área rola a partir do topo, sem cortar e sem o rodapé cobrir
+        o fim do conteúdo.
+      */}
+      <div data-calculadora-etapa className="min-h-0 overflow-y-auto overscroll-contain">
+      <div
+        key={`${etapa}-${subEtapa}`}
+        className="animate-fade-in flex min-h-full flex-col justify-center gap-5 py-4 sm:py-6"
+      >
         <div>
           <h2 className="text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">{passo.pergunta}</h2>
           <p className="mt-1 text-muted-foreground lg:text-lg">{passo.ajuda}</p>
@@ -1584,9 +1598,10 @@ export default function CalculadoraPage() {
           </div>
         )}
       </div>
+      </div>
 
-      {/* Rodapé fixo de navegação do fluxo */}
-      <div className="sticky bottom-3 z-10 flex items-center gap-3 rounded-3xl border border-border bg-card/95 p-3 shadow-xl backdrop-blur sm:bottom-4">
+      {/* Rodapé de navegação do fluxo (linha própria, nunca cobre a etapa) */}
+      <div className="flex shrink-0 items-center gap-3 rounded-3xl border border-border bg-card/95 p-3 shadow-xl backdrop-blur">
         {passoAtual > 0 ? (
           <Button variant="outline" onClick={voltar} className="h-14 shrink-0 rounded-2xl px-5 text-base font-semibold sm:px-7">
             <ChevronLeft data-icon="inline-start" />
